@@ -40,7 +40,7 @@ export function AuditLogsPage() {
       title="Admin Audit Log Viewer"
       subtitle="Immutable server log of privileged user, club, event, attendance, and certificate actions."
     >
-      <Panel className="p-4">
+      <Panel glass className="p-4 sm:p-5 ssp-fade-up">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="lg:col-span-8 relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -80,7 +80,7 @@ export function AuditLogsPage() {
       ) : logsQuery.isError ? (
         <ErrorBanner message={logsQuery.error.message} onRetry={() => void logsQuery.refetch()} />
       ) : logsQuery.data && logsQuery.data.logs.length > 0 ? (
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-hidden ssp-fade-up">
           <div className="md:hidden divide-y divide-[#F1EFF6]">
             {logsQuery.data.logs.map((log) => (
               <div key={log.id} className="p-4 space-y-1.5 text-xs">

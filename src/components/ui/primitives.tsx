@@ -26,13 +26,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', type = 'button', ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary:
-        'bg-gradient-to-b from-[#554CEB] to-[#4338CA] text-white shadow-[0_1px_2px_rgba(49,46,129,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] hover:from-[#4F46E5] hover:to-[#3730A3] active:translate-y-[0.5px] focus-visible:ring-[#4F46E5] disabled:from-stone-300 disabled:to-stone-300 disabled:text-stone-500 disabled:shadow-none',
+        'bg-gradient-to-b from-[#554CEB] to-[#4338CA] text-white shadow-[0_1px_2px_rgba(49,46,129,0.22),inset_0_1px_0_rgba(255,255,255,0.18)] hover:from-[#4F46E5] hover:to-[#3730A3] hover:shadow-[0_4px_12px_rgba(79,70,229,0.24)] active:translate-y-[0.5px] focus-visible:ring-[#4F46E5] disabled:from-stone-300 disabled:to-stone-300 disabled:text-stone-500 disabled:shadow-none',
       indigo:
-        'bg-gradient-to-b from-[#3730A3] to-[#27236A] text-white shadow-[0_1px_2px_rgba(24,24,27,0.22)] hover:from-[#312E81] hover:to-[#1E1B4B] focus-visible:ring-[#312E81] disabled:from-stone-300 disabled:to-stone-300',
+        'bg-gradient-to-b from-[#3730A3] to-[#241F5D] text-white shadow-[0_1px_2px_rgba(24,24,27,0.22),inset_0_1px_0_rgba(255,255,255,0.14)] hover:from-[#312E81] hover:to-[#1B1745] focus-visible:ring-[#312E81] disabled:from-stone-300 disabled:to-stone-300',
       secondary:
         'bg-[#D4A017] text-[#18181B] font-semibold shadow-xs hover:bg-[#BE8E12] focus-visible:ring-[#D4A017]',
       outline:
-        'border border-[#E2DFEB] bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:bg-[#F7F5FC] hover:border-[#CFC9E2] hover:text-[#241F5D] focus-visible:ring-[#4F46E5]',
+        'border border-[#E2DFEB] bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:bg-[#F7F5FC] hover:border-[#C9C2DF] hover:text-[#241F5D] focus-visible:ring-[#4F46E5]',
       ghost:
         'text-[#52525B] hover:bg-[#F3F1FA] hover:text-[#241F5D] focus-visible:ring-[#4F46E5]',
       danger:
@@ -127,15 +127,19 @@ export function FieldLabel({
 
 export function Panel({
   className,
+  glass = false,
   children,
 }: {
   className?: string;
+  glass?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
-        'bg-white border border-[#E7E5EC] rounded-2xl shadow-[0_1px_3px_rgba(24,24,27,0.04),0_6px_20px_rgba(49,46,129,0.03)]',
+        glass
+          ? 'ssp-glass-panel rounded-2xl'
+          : 'bg-white border border-[#E6E3EE] rounded-2xl shadow-[0_1px_2px_rgba(24,24,27,0.03),0_8px_24px_rgba(49,46,129,0.035)]',
         className,
       )}
     >
@@ -161,13 +165,13 @@ export function StatCard({
 }) {
   const toneStyles: Record<'indigo' | 'violet' | 'amber' | 'emerald', string> = {
     indigo: 'bg-[#EEF2FF] text-[#4F46E5] border-[#DCE2FF]',
-    violet: 'bg-[#F3E8FF] text-[#7C3AED] border-[#E9D5FF]',
+    violet: 'bg-[#F5F0FF] text-[#6D28D9] border-[#E9D5FF]',
     amber: 'bg-amber-50 text-[#B45309] border-amber-200/80',
     emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
   };
 
   return (
-    <Panel className="p-5 flex flex-col justify-between gap-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(49,46,129,0.07)]">
+    <Panel className="p-5 flex flex-col justify-between gap-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_10px_28px_rgba(49,46,129,0.075)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-[#71717A] truncate">{label}</p>
@@ -187,7 +191,7 @@ export function StatCard({
           </div>
         )}
       </div>
-      {action && <div className="pt-2.5 border-t border-[#F1EFF6]">{action}</div>}
+      {action && <div className="pt-2.5 border-t border-[#F0EEF6]">{action}</div>}
     </Panel>
   );
 }
@@ -283,15 +287,15 @@ export function Modal({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="ssp-overlay-enter fixed inset-0 z-50 bg-[#18181B]/45 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="ssp-overlay-enter fixed inset-0 z-50 bg-[#18181B]/45 backdrop-blur-[3px]" />
         <DialogPrimitive.Content
           className={cn(
-            'ssp-dialog-enter fixed bottom-0 left-0 right-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 z-50 w-full sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 rounded-t-3xl sm:rounded-2xl border border-[#E7E5EC] bg-white p-5 sm:p-6 shadow-[0_24px_64px_rgba(24,24,27,0.18)] max-h-[88dvh] sm:max-h-[90vh] overflow-y-auto focus:outline-none',
+            'ssp-dialog-enter fixed bottom-0 left-0 right-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 z-50 w-full sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 rounded-t-3xl sm:rounded-2xl border border-[#E6E3EE] bg-white p-5 sm:p-6 shadow-[0_24px_64px_rgba(24,24,27,0.18)] max-h-[88dvh] sm:max-h-[90vh] overflow-y-auto focus:outline-none',
             maxWidth,
           )}
         >
           <div className="sm:hidden w-10 h-1 rounded-full bg-stone-300 mx-auto mb-3.5" aria-hidden="true" />
-          <div className="flex items-start justify-between gap-3 pb-4 mb-5 border-b border-[#F1EFF6]">
+          <div className="flex items-start justify-between gap-3 pb-4 mb-5 border-b border-[#F0EEF6]">
             <div className="min-w-0">
               <DialogPrimitive.Title className="text-lg font-bold text-[#241F5D] break-words">
                 {title}
@@ -407,7 +411,7 @@ export function LoadingRows({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="h-16 rounded-2xl bg-white border border-[#E7E5EC] px-4 flex items-center justify-between gap-4 animate-pulse"
+          className="h-16 rounded-2xl bg-white border border-[#E6E3EE] px-4 flex items-center justify-between gap-4 animate-pulse"
         >
           <div className="space-y-2.5 flex-1 min-w-0">
             <div className="h-3.5 w-1/3 rounded-md bg-[#ECEAF4]" />
@@ -432,7 +436,7 @@ export function EmptyState({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[#D8D4E6] bg-white/80 px-6 py-12 text-center">
+    <div className="rounded-2xl border border-dashed border-[#D8D4E6] bg-white/85 px-6 py-12 text-center">
       {icon && (
         <div className="w-11 h-11 rounded-2xl bg-[#EEF2FF] border border-[#DCE2FF] text-[#4F46E5] flex items-center justify-center mx-auto mb-3.5">
           {icon}

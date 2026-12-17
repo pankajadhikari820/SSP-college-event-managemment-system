@@ -58,7 +58,7 @@ export function EventDetailsPage() {
         ) : query.isError ? (
           <ErrorBanner message={query.error.message} onRetry={() => void query.refetch()} />
         ) : query.data ? (
-          <>
+          <div className="space-y-6 ssp-fade-up">
             <Panel className="overflow-hidden">
               <EventCoverBanner
                 posterMediaId={query.data.event.posterMediaId}
@@ -91,7 +91,7 @@ export function EventDetailsPage() {
                   {query.data.event.description}
                 </p>
 
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-2xl bg-[#FAF8F5] border border-[#E7E5EC] text-xs">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-2xl bg-[#FAF8F5] border border-[#E6E3EE] text-xs">
                   <div className="space-y-1">
                     <p className="text-[#71717A] inline-flex items-center gap-1.5">
                       <CalendarDays className="w-3.5 h-3.5 text-[#4F46E5]" />
@@ -235,7 +235,7 @@ export function EventDetailsPage() {
                 </div>
               </Panel>
             )}
-          </>
+          </div>
         ) : null}
       </div>
     </PublicLayout>

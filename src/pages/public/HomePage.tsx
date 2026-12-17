@@ -46,13 +46,9 @@ export function HomePage() {
   return (
     <PublicLayout>
       {/* Contemporary University Editorial Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#FAF8F5] via-[#F6F3FC] to-[#FAF8F5] border-b border-[#E7E5EC]">
-        <div
-          className="absolute -top-24 right-0 w-[420px] h-[420px] rounded-full bg-[#EDE9FE]/60 blur-3xl pointer-events-none"
-          aria-hidden="true"
-        />
+      <section className="relative overflow-hidden border-b border-[#E6E3EE] bg-gradient-to-b from-[#FAF8F5]/80 via-[#F5F2FC]/65 to-[#FAF8F5]/80">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6 space-y-6">
+          <div className="lg:col-span-6 space-y-6 ssp-fade-up">
             <div className="space-y-2">
               <span className="font-script text-2xl sm:text-[28px] text-[#6D28D9] block leading-none">
                 Welcome to SSP Campus Life
@@ -90,7 +86,7 @@ export function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#E7E5EC] max-w-lg text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E6E3EE] max-w-lg text-xs">
               <div>
                 <p className="font-semibold text-[#241F5D]">Club Workspaces</p>
                 <p className="text-[#71717A] mt-0.5">Invite codes &amp; faculty oversight</p>
@@ -106,12 +102,12 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6">
-            <div className="relative rounded-3xl overflow-hidden border border-[#E2DFEB] bg-white shadow-[0_20px_50px_rgba(49,46,129,0.1)]">
+          <div className="lg:col-span-6 ssp-fade-up">
+            <div className="relative rounded-3xl overflow-hidden border border-[#E2DFEB] bg-white shadow-[0_20px_50px_rgba(49,46,129,0.1)] group">
               <img
                 src={heroCampusImg}
                 alt="SSP University courtyard and innovation pavilion"
-                className="w-full h-64 sm:h-80 lg:h-[400px] object-cover"
+                className="w-full h-64 sm:h-80 lg:h-[400px] object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
               />
               <div
                 className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B]/85 via-[#1E1B4B]/20 to-transparent pointer-events-none"

@@ -589,7 +589,7 @@ export function EventsPage() {
       }
     >
       {/* Filters */}
-      <Panel className="p-4 sm:p-5">
+      <Panel glass className="p-4 sm:p-5 ssp-fade-up">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="lg:col-span-5 relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -604,7 +604,7 @@ export function EventsPage() {
               aria-label="Search events or clubs"
             />
             {trieSuggestions.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E7E5EC] rounded-xl shadow-[0_12px_32px_rgba(24,24,27,0.12)] divide-y divide-[#F1EFF6] overflow-hidden">
+              <div className="ssp-popover-enter absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E6E3EE] rounded-xl shadow-[0_12px_32px_rgba(24,24,27,0.12)] divide-y divide-[#F0EEF6] overflow-hidden">
                 {trieSuggestions.map((ev) => (
                   <button
                     key={ev.id}
@@ -667,71 +667,93 @@ export function EventsPage() {
         <ErrorBanner message={eventsQuery.error.message} onRetry={() => void eventsQuery.refetch()} />
       ) : eventsQuery.data && eventsQuery.data.events.length > 0 ? (
         <>
-          <div className="grid md:grid-cols-2 gap-5">
-            {eventsQuery.data.events.map((ev) => (
-              <div
-                key={ev.id}
-                className={`group rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${getEventCardSurfaceClass(ev.status)}`}
-              >
-                <div>
-                  <EventCoverBanner
-                    posterMediaId={ev.posterMediaId}
-                    category={ev.category}
-                    title={ev.title}
-                    status={ev.status}
-                    startAt={ev.startAt}
-                    heightClass="h-44"
-                  />
+          <div className="grid md:grid-cols-2 gap-5 ssp-fade-up">
+            {eventsQuery.data.events.map((ev) => {
+              const fillPct = Math.min(
+                100,
+                Math.round((ev.registeredCount / Math.max(1, ev.capacity)) * 100),
+              );
+              return (
+                <div
+                  key={ev.id}
+                  className={`group rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${getEventCardSurfaceClass(ev.status)}`}
+                >
+                  <div>
+                    <EventCoverBanner
+                      posterMediaId={ev.posterMediaId}
+                      category={ev.category}
+                      title={ev.title}
+                      status={ev.status}
+                      startAt={ev.startAt}
+                      heightClass="h-44"
+                    />
 
-                  <div className="p-5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#4F46E5] tracking-wide">
-                        {ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club Event'}
-                      </span>
-                      <StatusText status={ev.status} />
-                    </div>
-                    <h2 className="text-base font-bold text-[#241F5D] leading-snug">{ev.title}</h2>
-                    <p className="text-xs text-[#52525B] line-clamp-2 leading-relaxed">
-                      {ev.description}
-                    </p>
-                    <div className="text-xs text-[#71717A] space-y-1.5 tabular-nums pt-1">
-                      <p className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
-                        <span>{formatISTDateTime(ev.startAt)}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
-                        <span className="truncate">{ev.venue.name}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
-                        <span>
-                          {ev.registeredCount}/{ev.capacity} registered
-                          {ev.waitlistCount > 0 ? ` · ${ev.waitlistCount} waitlisted` : ''}
-                          {' · '}
-                          <span className="capitalize">{ev.participationMode}</span>
+                    <div className="p-5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#4F46E5] tracking-wide">
+                          {ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club Event'}
                         </span>
+                        <StatusText status={ev.status} />
+                      </div>
+                      <h2 className="text-base sm:text-lg font-bold text-[#241F5D] group-hover:text-[#4F46E5] transition-colors leading-snug">
+                        {ev.title}
+                      </h2>
+                      <p className="text-xs text-[#52525B] line-clamp-2 leading-relaxed">
+                        {ev.description}
                       </p>
+                      <div className="text-xs text-[#71717A] space-y-1.5 tabular-nums pt-1">
+                        <p className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
+                          <span>{formatISTDateTime(ev.startAt)}</span>
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#6D28D9] shrink-0" />
+                          <span className="truncate">{ev.venue.name}</span>
+                        </p>
+                        <div className="space-y-1.5 pt-1">
+                          <p className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                              <span>
+                                {ev.registeredCount}/{ev.capacity} registered
+                                {ev.waitlistCount > 0 ? ` · ${ev.waitlistCount} waitlisted` : ''}
+                              </span>
+                            </span>
+                            <span className="capitalize font-medium text-[#241F5D]">
+                              {ev.participationMode}
+                            </span>
+                          </p>
+                          <div className="h-1.5 w-full rounded-full bg-[#F1EFF6] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] transition-all duration-300"
+                              style={{ width: `${fillPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-[#FAF8F5]/70 border-t border-[#F1EFF6]">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => {
-                      setSelectedEvent(ev);
-                      setDrawerTab(role === 'student' ? 'register' : 'registrations');
-                      setSearchParams({ eventId: ev.id });
-                    }}
-                  >
-                    Open Event Workspace
-                    <ArrowRight className="w-4 h-4 shrink-0" />
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-[#FAF8F5]/75 border-t border-[#F0EEF6]">
+                    <span className="text-[11px] font-medium text-[#71717A] truncate">
+                      {ev.eligibility}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setSelectedEvent(ev);
+                        setDrawerTab(role === 'student' ? 'register' : 'registrations');
+                        setSearchParams({ eventId: ev.id });
+                      }}
+                    >
+                      Open Event Workspace
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <PaginationBar
             page={eventsQuery.data.page}

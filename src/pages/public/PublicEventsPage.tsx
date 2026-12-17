@@ -99,7 +99,7 @@ export function PublicEventsPage() {
           </div>
         </div>
 
-        <Panel className="p-4">
+        <Panel glass className="p-4 ssp-fade-up">
           <div className="grid sm:grid-cols-12 gap-3">
             <div className="sm:col-span-5 relative">
               <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -114,7 +114,7 @@ export function PublicEventsPage() {
                 aria-label="Search events"
               />
               {suggestions.length > 0 && (
-                <div className="absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E7E5EC] rounded-2xl shadow-xl divide-y divide-[#F1EFF6] overflow-hidden">
+                <div className="ssp-popover-enter absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E6E3EE] rounded-2xl shadow-xl divide-y divide-[#F0EEF6] overflow-hidden">
                   {suggestions.map((ev) => (
                     <button
                       key={ev.id}
@@ -183,57 +183,69 @@ export function PublicEventsPage() {
           />
         ) : eventsQuery.data && eventsQuery.data.events.length > 0 ? (
           <>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {eventsQuery.data.events.map((ev) => (
-                <Link key={ev.id} to={`/events/${ev.id}`} className="group block">
-                  <div
-                    className={`h-full rounded-2xl overflow-hidden flex flex-col transition-all duration-200 ${getEventCardSurfaceClass(
-                      ev.status,
-                    )}`}
-                  >
-                    <EventCoverBanner
-                      posterMediaId={ev.posterMediaId}
-                      category={ev.category}
-                      title={ev.title}
-                      status={ev.status}
-                      startAt={ev.startAt}
-                      heightClass="h-44"
-                    />
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs text-[#71717A]">
-                          <span className="font-semibold text-[#4F46E5] truncate">
-                            {ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club'}
-                          </span>
-                          <StatusText status={ev.status} />
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 ssp-fade-up">
+              {eventsQuery.data.events.map((ev) => {
+                const fillPct = Math.min(
+                  100,
+                  Math.round((ev.registeredCount / Math.max(1, ev.capacity)) * 100),
+                );
+                return (
+                  <Link key={ev.id} to={`/events/${ev.id}`} className="group block">
+                    <div
+                      className={`h-full rounded-2xl overflow-hidden flex flex-col transition-all duration-200 ${getEventCardSurfaceClass(
+                        ev.status,
+                      )}`}
+                    >
+                      <EventCoverBanner
+                        posterMediaId={ev.posterMediaId}
+                        category={ev.category}
+                        title={ev.title}
+                        status={ev.status}
+                        startAt={ev.startAt}
+                        heightClass="h-44"
+                      />
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#71717A]">
+                            <span className="font-semibold text-[#4F46E5] truncate">
+                              {ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club'}
+                            </span>
+                            <StatusText status={ev.status} />
+                          </div>
+                          <h2 className="text-lg font-bold text-[#241F5D] group-hover:text-[#4F46E5] transition-colors line-clamp-2">
+                            {ev.title}
+                          </h2>
+                          <p className="text-sm text-[#52525B] line-clamp-2 leading-relaxed">
+                            {ev.description}
+                          </p>
                         </div>
-                        <h2 className="text-lg font-bold text-[#241F5D] group-hover:text-[#4F46E5] transition-colors line-clamp-2">
-                          {ev.title}
-                        </h2>
-                        <p className="text-sm text-[#52525B] line-clamp-2 leading-relaxed">
-                          {ev.description}
-                        </p>
-                      </div>
-                      <div className="pt-3.5 border-t border-[#F1EFF6] text-xs text-[#52525B] space-y-1.5 tabular-nums">
-                        <p className="flex items-center gap-1.5 truncate">
-                          <CalendarDays className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
-                          <span className="truncate">{formatISTDateTime(ev.startAt)}</span>
-                        </p>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 truncate">
-                            <MapPin className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
-                            <span className="truncate">{ev.venue.name}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#18181B] shrink-0">
-                            <Users className="w-3.5 h-3.5 text-[#71717A]" />
-                            {ev.registeredCount}/{ev.capacity}
-                          </span>
+                        <div className="pt-3.5 border-t border-[#F0EEF6] text-xs text-[#52525B] space-y-2 tabular-nums">
+                          <p className="flex items-center gap-1.5 truncate">
+                            <CalendarDays className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
+                            <span className="truncate">{formatISTDateTime(ev.startAt)}</span>
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 truncate">
+                              <MapPin className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                              <span className="truncate">{ev.venue.name}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#18181B] shrink-0">
+                              <Users className="w-3.5 h-3.5 text-[#71717A]" />
+                              {ev.registeredCount}/{ev.capacity}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#F1EFF6] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] transition-all duration-300"
+                              style={{ width: `${fillPct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
             <PaginationBar
               page={eventsQuery.data.page}

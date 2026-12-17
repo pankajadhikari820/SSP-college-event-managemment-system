@@ -75,7 +75,7 @@ export function PublicClubsPage() {
         </div>
 
         {/* Search, Filter, Sort Bar */}
-        <Panel className="p-4">
+        <Panel glass className="p-4 ssp-fade-up">
           <div className="grid sm:grid-cols-12 gap-3">
             <div className="sm:col-span-6 relative">
               <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -90,7 +90,7 @@ export function PublicClubsPage() {
                 aria-label="Search clubs"
               />
               {trieSuggestions.length > 0 && (
-                <div className="absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E7E5EC] rounded-2xl shadow-xl divide-y divide-[#F1EFF6] overflow-hidden">
+                <div className="ssp-popover-enter absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E6E3EE] rounded-2xl shadow-xl divide-y divide-[#F0EEF6] overflow-hidden">
                   {trieSuggestions.map((item) => (
                     <button
                       key={item.id}
@@ -151,7 +151,7 @@ export function PublicClubsPage() {
           />
         ) : clubsQuery.data && clubsQuery.data.clubs.length > 0 ? (
           <>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 ssp-fade-up">
               {clubsQuery.data.clubs.map((club) => (
                 <button
                   key={club.id}
@@ -162,14 +162,16 @@ export function PublicClubsPage() {
                   <Panel className="h-full overflow-hidden flex flex-col justify-between transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[#CFC9E2] group-hover:shadow-[0_12px_32px_rgba(49,46,129,0.08)]">
                     <div>
                       {club.coverMediaId ? (
-                        <MediaImage
-                          mediaId={club.coverMediaId}
-                          alt={`${club.name} cover`}
-                          loading="lazy"
-                          className="w-full h-36 object-cover border-b border-[#E7E5EC]"
-                        />
+                        <div className="overflow-hidden border-b border-[#E6E3EE]">
+                          <MediaImage
+                            mediaId={club.coverMediaId}
+                            alt={`${club.name} cover`}
+                            loading="lazy"
+                            className="w-full h-36 object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                        </div>
                       ) : (
-                        <div className="h-2 w-full bg-gradient-to-r from-[#312E81] via-[#4F46E5] to-[#7C3AED]" />
+                        <div className="h-2 w-full bg-gradient-to-r from-[#312E81] via-[#4F46E5] to-[#6D28D9]" />
                       )}
                       <div className="p-5 space-y-2">
                         <div className="text-xs text-[#71717A] flex items-center justify-between gap-2">

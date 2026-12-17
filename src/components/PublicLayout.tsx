@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { AmbientBackdrop } from './AmbientBackdrop';
 import { SspLogo } from './SspLogo';
 import { Button } from './ui/primitives';
 import { useAuth } from '../lib/authContext';
@@ -19,23 +20,20 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#18181B]">
-      <header className="sticky top-0 z-40 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-[#E7E5EC]">
+    <div className="relative min-h-screen flex flex-col bg-[#FAF8F5] text-[#18181B]">
+      <AmbientBackdrop variant="public" />
+
+      <header className="sticky top-0 z-40 bg-[#FAF8F5]/82 backdrop-blur-md border-b border-[#E6E3EE]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           <Link to="/" className="flex items-center gap-2.5 min-w-0 shrink group">
             <SspLogo className="w-9 h-9 shrink-0 transition-transform duration-200 group-hover:scale-[1.03]" />
-            <div className="leading-tight min-w-0">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-[#241F5D] block truncate">
-                SSP Campus Portal
-              </span>
-              <span className="text-[11px] font-medium text-[#71717A] hidden sm:block truncate">
-                Events &amp; Student Life
-              </span>
-            </div>
+            <span className="text-sm sm:text-base font-bold tracking-tight text-[#241F5D] truncate">
+              SSP Campus Portal
+            </span>
           </Link>
 
           <nav
-            className="hidden md:flex items-center gap-1 lg:gap-2 text-sm font-medium text-[#52525B]"
+            className="hidden md:flex items-center gap-1 lg:gap-1.5 text-sm font-medium text-[#52525B]"
             aria-label="Public navigation"
           >
             {PUBLIC_NAV.map((item) => (
@@ -87,7 +85,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
         {mobileMenuOpen && (
           <nav
-            className="md:hidden border-t border-[#E7E5EC] bg-white px-4 py-3 flex flex-col gap-1 shadow-lg"
+            className="ssp-popover-enter md:hidden border-t border-[#E6E3EE] bg-white/98 backdrop-blur-md px-4 py-3 flex flex-col gap-1 shadow-lg"
             aria-label="Mobile navigation"
           >
             {PUBLIC_NAV.map((item) => (
@@ -111,9 +109,9 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="flex-1 min-w-0">{children}</main>
+      <main className="relative z-10 flex-1 min-w-0">{children}</main>
 
-      <footer className="bg-gradient-to-br from-[#241F5D] via-[#2A246A] to-[#1A1647] text-indigo-100 border-t border-indigo-950/60">
+      <footer className="relative z-10 bg-gradient-to-br from-[#1F1A52] via-[#262066] to-[#191542] text-indigo-100 border-t border-indigo-950/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <SspLogo className="w-10 h-10 shrink-0" />

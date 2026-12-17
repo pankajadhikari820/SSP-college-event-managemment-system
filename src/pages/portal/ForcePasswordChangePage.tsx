@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { KeyRound, LogOut, ShieldCheck } from 'lucide-react';
+import { AmbientBackdrop } from '../../components/AmbientBackdrop';
 import { SspLogo } from '../../components/SspLogo';
 import { Button, FieldLabel, Input, Panel } from '../../components/ui/primitives';
 import { useAuth } from '../../lib/authContext';
@@ -54,8 +55,9 @@ export function ForcePasswordChangePage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[#FAF8F5] via-[#F4F1FC] to-[#FAF8F5] p-4 sm:p-6">
-      <Panel className="max-w-md w-full p-6 sm:p-8 space-y-6 shadow-[0_20px_52px_rgba(49,46,129,0.09)]">
+    <div className="relative min-h-screen flex items-center justify-center bg-[#FAF8F5] p-4 sm:p-6">
+      <AmbientBackdrop variant="public" />
+      <Panel className="relative z-10 ssp-fade-up max-w-md w-full p-6 sm:p-8 space-y-6 shadow-[0_20px_52px_rgba(49,46,129,0.09)]">
         <div className="flex items-center gap-3.5 pb-4 border-b border-[#F1EFF6]">
           <SspLogo className="w-11 h-11 shrink-0" />
           <div className="min-w-0">

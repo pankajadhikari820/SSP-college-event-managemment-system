@@ -111,12 +111,12 @@ export function AnnouncementsPage() {
           onRetry={() => void announcementsQuery.refetch()}
         />
       ) : announcementsQuery.data && announcementsQuery.data.announcements.length > 0 ? (
-        <div className="space-y-4">
+        <div className="space-y-4 ssp-fade-up">
           {announcementsQuery.data.announcements.map((item) => (
             <Panel
               key={item.id}
-              className={`p-5 sm:p-6 space-y-2.5 transition-all duration-200 hover:border-[#CFC9E2] ${
-                item.pinned ? 'bg-gradient-to-br from-white via-[#FFFDF8] to-amber-50/40' : ''
+              className={`p-5 sm:p-6 space-y-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_10px_28px_-14px_rgba(36,31,93,0.16)] ${
+                item.pinned ? 'bg-gradient-to-br from-white via-[#FFFDF8] to-amber-50/45 border-amber-200/80' : ''
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">

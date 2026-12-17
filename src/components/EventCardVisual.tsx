@@ -7,7 +7,7 @@ import workshopCover from '../assets/images/event_workshop_cover_1797503174038.j
 const CATEGORY_ART: Record<string, { src: string; gradient: string }> = {
   Technical: {
     src: symposiumCover,
-    gradient: 'from-[#312E81] via-[#4F46E5] to-[#7C3AED]',
+    gradient: 'from-[#312E81] via-[#4F46E5] to-[#6D28D9]',
   },
   Academic: {
     src: symposiumCover,
@@ -15,15 +15,15 @@ const CATEGORY_ART: Record<string, { src: string; gradient: string }> = {
   },
   Cultural: {
     src: culturalCover,
-    gradient: 'from-[#4C1D95] via-[#7C3AED] to-[#B45309]',
+    gradient: 'from-[#4C1D95] via-[#6D28D9] to-[#B45309]',
   },
   Arts: {
     src: culturalCover,
-    gradient: 'from-[#5B21B6] via-[#8B5CF6] to-[#C9931A]',
+    gradient: 'from-[#5B21B6] via-[#7C3AED] to-[#C9931A]',
   },
   Workshop: {
     src: workshopCover,
-    gradient: 'from-[#3730A3] via-[#6366F1] to-[#A78BFA]',
+    gradient: 'from-[#3730A3] via-[#6366F1] to-[#8B5CF6]',
   },
   Sports: {
     src: workshopCover,
@@ -31,7 +31,7 @@ const CATEGORY_ART: Record<string, { src: string; gradient: string }> = {
   },
   Social: {
     src: culturalCover,
-    gradient: 'from-[#312E81] via-[#6D28D9] to-[#D4A017]',
+    gradient: 'from-[#312E81] via-[#6D28D9] to-[#C9931A]',
   },
 };
 
@@ -53,12 +53,12 @@ export function getEventDateBadge(iso: string): { month: string; day: string } {
 
 export function getEventCardSurfaceClass(status: string): string {
   if (status === 'ongoing') {
-    return 'bg-white border border-[#C7D2FE] ring-1 ring-[#4F46E5]/15 shadow-[0_8px_28px_rgba(79,70,229,0.08)]';
+    return 'bg-white border border-[#C7D2FE] ring-1 ring-[#4F46E5]/15 shadow-[0_8px_28px_rgba(79,70,229,0.08)] hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(79,70,229,0.12)]';
   }
   if (status === 'completed') {
-    return 'bg-[#FCFBFA] border border-[#E5E3EC] shadow-[0_1px_2px_rgba(24,24,27,0.03)] opacity-95';
+    return 'bg-[#FCFBFA] border border-[#E6E3EE] shadow-[0_1px_2px_rgba(24,24,27,0.03)] opacity-95 hover:opacity-100';
   }
-  return 'bg-white border border-[#E7E5EC] shadow-[0_2px_8px_rgba(24,24,27,0.04)] hover:border-[#CFC9E2] hover:shadow-[0_12px_32px_rgba(49,46,129,0.08)] hover:-translate-y-0.5';
+  return 'bg-white border border-[#E6E3EE] shadow-[0_2px_8px_rgba(24,24,27,0.035)] hover:border-[#CFC9E2] hover:shadow-[0_14px_32px_rgba(49,46,129,0.08)] hover:-translate-y-0.5';
 }
 
 export function EventCoverBanner({
@@ -78,7 +78,7 @@ export function EventCoverBanner({
 }) {
   const fallback = CATEGORY_ART[category] ?? {
     src: symposiumCover,
-    gradient: 'from-[#312E81] via-[#4F46E5] to-[#7C3AED]',
+    gradient: 'from-[#312E81] via-[#4F46E5] to-[#6D28D9]',
   };
   const dateBadge = getEventDateBadge(startAt);
   const isCompleted = status === 'completed';
@@ -91,7 +91,7 @@ export function EventCoverBanner({
         <MediaImage
           mediaId={posterMediaId}
           alt={title}
-          className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+          className={`w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.035] ${
             isCompleted ? 'saturate-[0.7]' : ''
           }`}
         />
@@ -100,7 +100,7 @@ export function EventCoverBanner({
           src={fallback.src}
           alt={title}
           loading="lazy"
-          className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+          className={`w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.035] ${
             isCompleted ? 'saturate-[0.65] brightness-[0.94]' : ''
           }`}
         />
@@ -108,12 +108,12 @@ export function EventCoverBanner({
 
       {/* Subtle gradient scrim for crisp corner readability */}
       <div
-        className="absolute inset-0 bg-gradient-to-t from-[#18181B]/60 via-[#18181B]/10 to-transparent pointer-events-none"
+        className="absolute inset-0 bg-gradient-to-t from-[#18181B]/65 via-[#18181B]/12 to-transparent pointer-events-none"
         aria-hidden="true"
       />
 
       {/* Top-left editorial calendar stamp */}
-      <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-xs border border-white/60 px-2.5 py-1.5 text-center shadow-sm min-w-[46px]">
+      <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-xs border border-white/70 px-2.5 py-1.5 text-center shadow-sm min-w-[46px]">
         <span className="block text-[10px] font-bold tracking-wider text-[#4F46E5] leading-none">
           {dateBadge.month}
         </span>

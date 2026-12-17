@@ -108,7 +108,7 @@ export function AnalyticsPage() {
       }
     >
       {/* Filters */}
-      <Panel className="p-4 print:hidden">
+      <Panel glass className="p-4 sm:p-5 print:hidden ssp-fade-up">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <div>
             <FieldLabel>Club Scope</FieldLabel>
@@ -140,7 +140,7 @@ export function AnalyticsPage() {
           onRetry={() => void analyticsQuery.refetch()}
         />
       ) : data ? (
-        <div className="space-y-6">
+        <div className="space-y-6 ssp-fade-up">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <StatCard label="Active Clubs" value={data.totals.clubs} icon={<Building2 className="w-4 h-4" />} tone="indigo" />
             <StatCard label="Approved Members" value={data.totals.members} icon={<Users className="w-4 h-4" />} tone="violet" />

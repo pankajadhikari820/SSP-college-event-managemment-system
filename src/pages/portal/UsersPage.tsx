@@ -429,7 +429,7 @@ export function UsersPage() {
       )}
 
       {/* Binary Search Quick Student ID Lookup */}
-      <Panel className="p-4 sm:p-5 bg-gradient-to-br from-white via-white to-[#FAF8FF] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <Panel glass className="p-4 sm:p-5 bg-gradient-to-br from-white/95 via-white/90 to-[#EEF2FF]/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ssp-fade-up">
         <div className="flex items-center gap-3 flex-1 max-w-lg w-full">
           <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#DCE2FF] flex items-center justify-center shrink-0">
             <KeyRound className="w-4 h-4 text-[#4F46E5]" />
@@ -455,20 +455,20 @@ export function UsersPage() {
                 </span>
               </div>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] px-3.5 py-2 text-[#71717A]">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E3EE] bg-[#FAF8F5] px-3.5 py-2 text-[#71717A]">
                 No student matches &ldquo;{sidLookup}&rdquo;
               </span>
             )}
           </div>
         ) : (
           <p className="text-xs text-[#71717A]">
-            Instant $O(\log n)$ lookup over sorted active student IDs.
+            Instant O(log n) lookup over sorted active student IDs.
           </p>
         )}
       </Panel>
 
       {/* Search & Filters */}
-      <Panel className="p-4 sm:p-5">
+      <Panel glass className="p-4 sm:p-5 ssp-fade-up">
         <div className="grid sm:grid-cols-12 gap-3">
           <div className="sm:col-span-5 relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -527,7 +527,7 @@ export function UsersPage() {
       ) : usersQuery.isError ? (
         <ErrorBanner message={usersQuery.error.message} onRetry={() => void usersQuery.refetch()} />
       ) : usersQuery.data && usersQuery.data.users.length > 0 ? (
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-hidden ssp-fade-up">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">

@@ -101,10 +101,10 @@ export function CampusAnnouncementBanner() {
     <section
       role="region"
       aria-label="Campus-wide announcement banner"
-      className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 ${
+      className={`ssp-fade-up rounded-2xl border p-4 sm:p-5 transition-all duration-200 ${
         isUrgent
-          ? 'border-amber-300/90 bg-gradient-to-r from-[#FFF7ED] via-[#FFFDF8] to-[#FEF2F2]/75 shadow-[0_8px_28px_rgba(180,83,9,0.09)]'
-          : 'border-[#C7D2FE] bg-gradient-to-r from-[#EEF2FF] via-[#FAF8FF] to-white shadow-[0_8px_28px_rgba(79,70,229,0.07)]'
+          ? 'border-amber-300/90 bg-gradient-to-r from-[#FFF7ED]/95 via-[#FFFDF8]/95 to-[#FEF2F2]/80 backdrop-blur-md shadow-[0_8px_28px_rgba(180,83,9,0.08)]'
+          : 'border-[#C7D2FE] bg-gradient-to-r from-[#EEF2FF]/90 via-[#FAF8FF]/92 to-white/95 backdrop-blur-md shadow-[0_8px_28px_rgba(79,70,229,0.065)]'
       }`}
     >
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -113,7 +113,7 @@ export function CampusAnnouncementBanner() {
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
               isUrgent
                 ? 'bg-gradient-to-br from-[#D97706] to-[#DC2626] text-white'
-                : 'bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white'
+                : 'bg-gradient-to-br from-[#4F46E5] to-[#6D28D9] text-white'
             }`}
           >
             {isUrgent ? <AlertTriangle className="w-5 h-5" /> : <Megaphone className="w-5 h-5" />}

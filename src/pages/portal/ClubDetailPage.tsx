@@ -307,9 +307,10 @@ export function ClubDetailPage() {
         <ErrorBanner message={clubQuery.error.message} onRetry={() => void clubQuery.refetch()} />
       ) : club ? (
         <>
-          <Panel className="p-6 bg-gradient-to-br from-white via-white to-[#FAF8FF] space-y-5">
+          <Panel glass className="p-6 bg-gradient-to-br from-white/95 via-white/90 to-[#EEF2FF]/70 space-y-5 ssp-fade-up">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-2.5 max-w-2xl">
+                <p className="font-hand text-xl text-[#4F46E5] leading-none">Campus Society</p>
                 <p className="text-sm text-[#52525B] leading-relaxed">{club.description}</p>
                 <div className="text-xs text-[#71717A] flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
                   <span className="inline-flex items-center gap-1.5">
@@ -320,7 +321,7 @@ export function ClubDetailPage() {
                     </strong>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Award className="w-3.5 h-3.5 text-[#7C3AED]" />
+                    <Award className="w-3.5 h-3.5 text-[#6D28D9]" />
                     President:{' '}
                     <strong className="font-semibold text-[#18181B]">
                       {club.presidentName || 'Unassigned'}
@@ -355,7 +356,7 @@ export function ClubDetailPage() {
 
             {/* Join Code Management */}
             {canManageMembers && (
-              <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-[#E6E3EE] bg-[#FAF8F5] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-xs min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] border border-[#DCE2FF] flex items-center justify-center shrink-0">
                     <KeyRound className="w-4 h-4 text-[#4F46E5]" />
@@ -417,7 +418,7 @@ export function ClubDetailPage() {
           </Panel>
 
           {/* Segmented Tabs */}
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F1EFF6] border border-[#E7E5EC] rounded-2xl w-full sm:w-fit">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F1EFF6] border border-[#E6E3EE] rounded-2xl w-full sm:w-fit ssp-fade-up">
             <button
               type="button"
               onClick={() => setTab('members')}

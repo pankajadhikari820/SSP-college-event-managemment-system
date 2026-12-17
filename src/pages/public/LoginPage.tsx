@@ -100,10 +100,10 @@ export function LoginPage() {
 
   return (
     <PublicLayout>
-      <div className="relative overflow-hidden bg-gradient-to-b from-[#FAF8F5] via-[#F4F1FC] to-[#FAF8F5]">
+      <div className="relative overflow-hidden">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid lg:grid-cols-12 gap-10 items-center">
           {/* Institutional Editorial Context Column */}
-          <div className="lg:col-span-6 space-y-6">
+          <div className="lg:col-span-6 space-y-6 ssp-fade-up">
             <div className="space-y-2">
               <span className="font-script text-2xl text-[#6D28D9] block leading-none">
                 One Unified Campus Account
@@ -125,7 +125,7 @@ export function LoginPage() {
               administrators. Public self-signup is closed—accounts are provisioned by the SSP Head.
             </p>
 
-            <Panel className="p-5 sm:p-6 space-y-4 bg-white/90">
+            <Panel glass className="p-5 sm:p-6 space-y-4">
               <div className="flex items-start gap-3 text-xs">
                 <div className="w-8 h-8 rounded-xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-4 h-4" />
@@ -138,7 +138,7 @@ export function LoginPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 text-xs pt-4 border-t border-[#F1EFF6]">
+              <div className="flex items-start gap-3 text-xs pt-4 border-t border-[#E6E3EE]/80">
                 <div className="w-8 h-8 rounded-xl bg-amber-50 text-[#B45309] flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
@@ -154,8 +154,8 @@ export function LoginPage() {
           </div>
 
           {/* Auth Form Card */}
-          <div className="lg:col-span-6">
-            <Panel className="p-6 sm:p-8 space-y-6 max-w-md mx-auto lg:ml-auto lg:mr-0 shadow-[0_16px_44px_rgba(49,46,129,0.08)]">
+          <div className="lg:col-span-6 ssp-fade-up">
+            <Panel className="p-6 sm:p-8 space-y-6 max-w-md mx-auto lg:ml-auto lg:mr-0 shadow-[0_18px_48px_rgba(49,46,129,0.08)]">
               <div className="flex items-center gap-3.5 pb-4 border-b border-[#F1EFF6]">
                 <SspLogo className="w-11 h-11 shrink-0" />
                 <div>

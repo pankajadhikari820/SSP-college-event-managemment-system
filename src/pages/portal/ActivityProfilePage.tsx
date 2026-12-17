@@ -99,7 +99,7 @@ export function ActivityProfilePage() {
       subtitle="Clubs, position history, verified participation, practice attendance, volunteering, and certificates."
     >
       {/* Search & Filters */}
-      <Panel className="p-5 space-y-4">
+      <Panel glass className="p-5 space-y-4 ssp-fade-up">
         {role !== 'student' && (
           <form
             onSubmit={(e) => {
@@ -195,10 +195,11 @@ export function ActivityProfilePage() {
           onRetry={() => void profileQuery.refetch()}
         />
       ) : data ? (
-        <div className="space-y-6">
+        <div className="space-y-6 ssp-fade-up">
           {/* Student Header */}
-          <Panel className="p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-white via-[#FAF8FF] to-[#EEF2FF]/60">
+          <Panel glass className="p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-white/95 via-[#FAF8FF]/90 to-[#EEF2FF]/75">
             <div className="min-w-0">
+              <p className="font-hand text-xl text-[#4F46E5] leading-none mb-1">Verified Portfolio</p>
               <h2 className="text-xl font-bold text-[#241F5D] break-words">{data.student.name}</h2>
               <p className="text-xs text-[#71717A] mt-1 break-all">
                 <span className="font-mono font-semibold text-[#18181B]">

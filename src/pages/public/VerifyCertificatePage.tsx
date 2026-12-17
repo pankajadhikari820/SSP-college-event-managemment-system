@@ -50,8 +50,11 @@ export function VerifyCertificatePage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-6">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-6 ssp-fade-up">
         <div className="space-y-2">
+          <span className="font-script text-xl text-[#6D28D9] block leading-none">
+            Authentic Academic Records
+          </span>
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#4F46E5]">
             <Award className="w-4 h-4 text-[#D4A017]" />
             Credential Verification
@@ -69,7 +72,7 @@ export function VerifyCertificatePage() {
           </p>
         </div>
 
-        <Panel className="p-5">
+        <Panel glass className="p-5">
           <form
             onSubmit={(e) => {
               e.preventDefault();

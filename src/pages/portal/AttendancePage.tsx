@@ -283,9 +283,10 @@ export function AttendancePage() {
     >
       {/* Student Check-In Panel */}
       {role === 'student' && (
-        <div className="grid lg:grid-cols-12 gap-6">
-          <Panel className="lg:col-span-7 p-6 space-y-5">
+        <div className="grid lg:grid-cols-12 gap-6 ssp-fade-up">
+          <Panel glass className="lg:col-span-7 p-6 space-y-5">
             <div>
+              <p className="font-hand text-xl text-[#4F46E5] leading-none mb-1">Venue Check-In</p>
               <h2 className="text-base font-bold text-[#241F5D]">Check In to Active Session</h2>
               <p className="text-xs text-[#71717A] mt-1">
                 Step 1: Verify your GPS location near the venue. Step 2: Scan the organizer&apos;s
@@ -293,7 +294,7 @@ export function AttendancePage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
+            <div className="rounded-2xl border border-[#E6E3EE] bg-[#FAF8F5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs">
                   <p className="font-semibold text-[#241F5D]">Step 1: Venue Location Check</p>
@@ -362,7 +363,7 @@ export function AttendancePage() {
       )}
 
       {/* Attendance Sessions & Organizer Console */}
-      <div className="space-y-4">
+      <div className="space-y-4 ssp-fade-up">
         <h2 className="text-base font-bold text-[#241F5D]">
           {canManage ? 'Attendance Sessions & Live QR Console' : 'Recent Attendance Windows'}
         </h2>

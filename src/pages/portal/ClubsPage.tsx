@@ -210,7 +210,7 @@ export function ClubsPage() {
     >
       {/* Student Join Code Box */}
       {role === 'student' && (
-        <Panel className="p-5 sm:p-6 bg-gradient-to-br from-white via-white to-[#FAF8FF] space-y-4">
+        <Panel glass className="p-5 sm:p-6 space-y-4 ssp-fade-up">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#DCE2FF] flex items-center justify-center shrink-0">
               <KeyRound className="w-5 h-5 text-[#4F46E5]" />
@@ -242,7 +242,7 @@ export function ClubsPage() {
           </form>
 
           {lookedUpClub && (
-            <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
+            <div className="rounded-xl border border-[#E6E3EE] bg-white/90 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-[#241F5D]">{lookedUpClub.club.name}</h3>
@@ -341,20 +341,20 @@ export function ClubsPage() {
         <ErrorBanner message={clubsQuery.error.message} onRetry={() => void clubsQuery.refetch()} />
       ) : clubsQuery.data && clubsQuery.data.clubs.length > 0 ? (
         <>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 ssp-fade-up">
             {clubsQuery.data.clubs.map((club) => (
               <Panel
                 key={club.id}
-                className="overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_12px_32px_rgba(49,46,129,0.08)]"
+                className="group overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_12px_32px_rgba(49,46,129,0.08)]"
               >
                 <div>
                   {/* Cover Strip or Visual Header */}
-                  <div className="relative h-24 bg-gradient-to-br from-[#241F5D] via-[#4338CA] to-[#7C3AED] overflow-hidden">
+                  <div className="relative h-24 bg-gradient-to-br from-[#241F5D] via-[#4338CA] to-[#6D28D9] overflow-hidden">
                     {club.coverMediaId && (
                       <MediaImage
                         mediaId={club.coverMediaId}
                         alt={club.name}
-                        className="w-full h-full object-cover opacity-85"
+                        className="w-full h-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     )}
                     <div
@@ -365,7 +365,7 @@ export function ClubsPage() {
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-white/95">
                         {club.category}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#241F5D] tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/92 px-2 py-0.5 text-[11px] font-semibold text-[#241F5D] tabular-nums">
                         <Users className="w-3 h-3 text-[#4F46E5]" />
                         {club.memberCount}/{club.capacity}
                       </span>

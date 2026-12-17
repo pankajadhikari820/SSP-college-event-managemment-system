@@ -33,7 +33,7 @@ export function AboutPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8 ssp-fade-up">
         <div className="space-y-3">
           <span className="font-script text-xl text-[#6D28D9] block">Institutional Architecture</span>
           <h1 className="text-3xl sm:text-4xl font-bold text-[#241F5D] text-balance leading-tight">
@@ -55,7 +55,7 @@ export function AboutPage() {
             return (
               <Panel
                 key={item.num}
-                className="p-6 space-y-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2]"
+                className="p-6 space-y-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_12px_32px_rgba(49,46,129,0.07)]"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-[#4F46E5]">{item.num}</span>

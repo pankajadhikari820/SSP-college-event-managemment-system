@@ -9,7 +9,7 @@ export function ContactPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8 ssp-fade-up">
         <div>
           <span className="font-script text-xl text-[#6D28D9] block">Campus Support</span>
           <h1 className="text-3xl font-bold text-[#241F5D] mt-0.5">
@@ -25,7 +25,7 @@ export function ContactPage() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <Panel className="p-6 space-y-5">
+          <Panel glass className="p-6 space-y-5">
             <h2 className="text-base font-bold text-[#241F5D]">SSP Student Activities Cell</h2>
             <div className="space-y-4 text-sm text-[#18181B]">
               <div className="flex items-start gap-3">

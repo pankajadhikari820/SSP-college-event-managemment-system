@@ -93,7 +93,7 @@ export function CertificatesPage() {
       title="Certificates & Verification"
       subtitle="Three-step issuance workflow: Organizer submission -> Coordinator verification -> Admin approval."
     >
-      <Panel className="p-4">
+      <Panel glass className="p-4 sm:p-5 ssp-fade-up">
         <div className="grid sm:grid-cols-12 gap-3">
           <div className="sm:col-span-6 relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
@@ -149,7 +149,7 @@ export function CertificatesPage() {
       ) : certsQuery.isError ? (
         <ErrorBanner message={certsQuery.error.message} onRetry={() => void certsQuery.refetch()} />
       ) : paged.length > 0 ? (
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-hidden ssp-fade-up">
           <div className="md:hidden divide-y divide-[#F1EFF6]">
             {paged.map((c) => (
               <div key={c.id} className="p-4 space-y-2.5 text-xs">
