@@ -1,0 +1,928 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const {
+  store,
+  authRegistry,
+  appState,
+  ensureCol,
+  resetMockState,
+  mockFirebaseApp,
+  mockFirebaseAuth,
+  mockFirebaseFirestore,
+} = vi.hoisted(() => {
+  const store = new Map<string, Map<string, Record<string, unknown>>>();
+  const authRegistry = new Map<string, { uid: string; email: string; displayName?: string }>();
+  const appState: {
+    primaryUser: { uid: string; email: string } | null;
+    secondaryUser: { uid: string; email: string } | null;
+    apps: Array<{ name: string }>;
+    autoIdSeq: number;
+    resetEmailsSent: string[];
+  } = {
+    primaryUser: null,
+    secondaryUser: null,
+    apps: [],
+    autoIdSeq: 0,
+    resetEmailsSent: [],
+  };
+
+  function ensureCol(name: string): Map<string, Record<string, unknown>> {
+    let col = store.get(name);
+    if (!col) {
+      col = new Map();
+      store.set(name, col);
+    }
+    return col;
+  }
+
+  class MockTimestamp {
+    private ms: number;
+    constructor(ms = Date.now()) {
+      this.ms = ms;
+    }
+    toDate() {
+      return new Date(this.ms);
+    }
+    static now() {
+      return new MockTimestamp(Date.now());
+    }
+  }
+
+  const SERVER_TIMESTAMP_SENTINEL = { __mockServerTimestamp: true };
+
+  function cloneFirestoreValue<T>(val: T): T {
+    if (val === null || val === undefined || typeof val !== 'object') return val;
+    if (val instanceof MockTimestamp) {
+      return new MockTimestamp(val.toDate().getTime()) as unknown as T;
+    }
+    if ('__mockServerTimestamp' in (val as Record<string, unknown>)) {
+      return { __mockServerTimestamp: true } as unknown as T;
+    }
+    if (Array.isArray(val)) {
+      return val.map((item) => cloneFirestoreValue(item)) as unknown as T;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = cloneFirestoreValue(v);
+    }
+    return out as T;
+  }
+
+  function resolveServerTimestamps(val: unknown): unknown {
+    if (
+      val &&
+      typeof val === 'object' &&
+      '__mockServerTimestamp' in (val as Record<string, unknown>)
+    ) {
+      return new MockTimestamp(Date.now());
+    }
+    if (val instanceof MockTimestamp) {
+      return new MockTimestamp(val.toDate().getTime());
+    }
+    if (Array.isArray(val)) {
+      return val.map(resolveServerTimestamps);
+    }
+    if (val && typeof val === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        out[k] = resolveServerTimestamps(v);
+      }
+      return out;
+    }
+    return val;
+  }
+
+  interface DocRef {
+    id: string;
+    colName: string;
+    path: string;
+  }
+
+  interface QueryConstraint {
+    kind: 'where' | 'limit';
+    field?: string;
+    op?: string;
+    value?: unknown;
+    limitCount?: number;
+  }
+
+  interface QueryRef {
+    colName: string;
+    constraints: QueryConstraint[];
+  }
+
+  function makeSnap(colName: string, docId: string, raw?: Record<string, unknown>) {
+    return {
+      id: docId,
+      exists: () => Boolean(raw),
+      ref: { id: docId, colName, path: `${colName}/${docId}` } as DocRef,
+      data: () => (raw ? cloneFirestoreValue(raw) : undefined),
+    };
+  }
+
+  function matchesFilter(docData: Record<string, unknown>, c: QueryConstraint): boolean {
+    if (c.kind !== 'where' || !c.field) return true;
+    const val = docData[c.field];
+    if (c.op === '==') return val === c.value;
+    if (c.op === 'in' && Array.isArray(c.value)) return c.value.includes(val);
+    return true;
+  }
+
+  const primaryAuthObj = {
+    appName: '[DEFAULT]',
+    get currentUser() {
+      return appState.primaryUser;
+    },
+  };
+
+  const secondaryAuthObj = {
+    appName: 'ssp-provisioner',
+    get currentUser() {
+      return appState.secondaryUser;
+    },
+  };
+
+  const mockFirebaseApp = {
+    initializeApp(_cfg: unknown, name = '[DEFAULT]') {
+      const existing = appState.apps.find((a) => a.name === name);
+      if (existing) return existing;
+      const created = { name };
+      appState.apps.push(created);
+      return created;
+    },
+    getApps() {
+      return appState.apps;
+    },
+    getApp(name = '[DEFAULT]') {
+      return appState.apps.find((a) => a.name === name) ?? appState.apps[0];
+    },
+  };
+
+  const mockFirebaseAuth = {
+    inMemoryPersistence: { type: 'NONE' },
+    getAuth(app?: { name: string }) {
+      return app?.name === 'ssp-provisioner' ? secondaryAuthObj : primaryAuthObj;
+    },
+    async setPersistence() {
+      return undefined;
+    },
+    async createUserWithEmailAndPassword(
+      authObj: { appName: string },
+      email: string,
+    ) {
+      const norm = email.trim().toLowerCase();
+      if (authRegistry.has(norm)) {
+        const err = new Error('auth/email-already-in-use') as Error & { code: string };
+        err.code = 'auth/email-already-in-use';
+        throw err;
+      }
+      const uid = `u_${++appState.autoIdSeq}`;
+      const user = { uid, email: norm };
+      authRegistry.set(norm, user);
+      if (authObj.appName === 'ssp-provisioner') {
+        appState.secondaryUser = user;
+      } else {
+        appState.primaryUser = user;
+      }
+      return { user };
+    },
+    async signInWithEmailAndPassword(authObj: { appName: string }, email: string) {
+      const norm = email.trim().toLowerCase();
+      const found = authRegistry.get(norm);
+      if (!found) throw new Error('auth/user-not-found');
+      if (authObj.appName === 'ssp-provisioner') {
+        appState.secondaryUser = found;
+      } else {
+        appState.primaryUser = found;
+      }
+      return { user: found };
+    },
+    async updateProfile(user: { uid: string; email: string }, profile: { displayName?: string }) {
+      const rec = authRegistry.get(user.email);
+      if (rec && profile.displayName) {
+        rec.displayName = profile.displayName;
+      }
+    },
+    async sendPasswordResetEmail(_authObj: unknown, email: string) {
+      appState.resetEmailsSent.push(email.trim().toLowerCase());
+    },
+    async signOut(authObj: { appName: string }) {
+      if (authObj.appName === 'ssp-provisioner') {
+        appState.secondaryUser = null;
+      } else {
+        appState.primaryUser = null;
+      }
+    },
+    onAuthStateChanged() {
+      return () => undefined;
+    },
+  };
+
+  async function getDocImpl(ref: DocRef) {
+    const raw = ensureCol(ref.colName).get(ref.id);
+    return makeSnap(ref.colName, ref.id, raw);
+  }
+
+  async function setDocImpl(ref: DocRef, data: Record<string, unknown>, opts?: { merge?: boolean }) {
+    const col = ensureCol(ref.colName);
+    const resolved = resolveServerTimestamps(cloneFirestoreValue(data)) as Record<string, unknown>;
+    if (opts?.merge && col.has(ref.id)) {
+      col.set(ref.id, { ...col.get(ref.id), ...resolved });
+    } else {
+      col.set(ref.id, resolved);
+    }
+  }
+
+  async function updateDocImpl(ref: DocRef, data: Record<string, unknown>) {
+    const col = ensureCol(ref.colName);
+    const existing = col.get(ref.id) ?? {};
+    const resolved = resolveServerTimestamps(cloneFirestoreValue(data)) as Record<string, unknown>;
+    col.set(ref.id, { ...existing, ...resolved });
+  }
+
+  async function deleteDocImpl(ref: DocRef) {
+    ensureCol(ref.colName).delete(ref.id);
+  }
+
+  const mockFirebaseFirestore = {
+    Timestamp: MockTimestamp,
+    getFirestore() {
+      return { _mockDb: true };
+    },
+    async getDocFromServer(ref: DocRef) {
+      return getDocImpl(ref);
+    },
+    collection(_db: unknown, colName: string) {
+      return { colName, constraints: [] } as QueryRef;
+    },
+    doc(dbOrCol: unknown, pathOrId?: string, ...rest: string[]) {
+      if (typeof pathOrId === 'string' && rest.length > 0) {
+        const colName = pathOrId;
+        const id = rest[0];
+        return { id, colName, path: `${colName}/${id}` } as DocRef;
+      }
+      const q = dbOrCol as QueryRef;
+      if (q && q.colName) {
+        const id = pathOrId ?? `auto_${++appState.autoIdSeq}`;
+        return { id, colName: q.colName, path: `${q.colName}/${id}` } as DocRef;
+      }
+      throw new Error('Unsupported doc() call in mock');
+    },
+    where(field: string, op: string, value: unknown): QueryConstraint {
+      return { kind: 'where', field, op, value };
+    },
+    limit(n: number): QueryConstraint {
+      return { kind: 'limit', limitCount: n };
+    },
+    query(target: QueryRef, ...constraints: QueryConstraint[]): QueryRef {
+      return {
+        colName: target.colName,
+        constraints: [...target.constraints, ...constraints],
+      };
+    },
+    serverTimestamp() {
+      return SERVER_TIMESTAMP_SENTINEL;
+    },
+    getDoc: getDocImpl,
+    async getDocs(q: QueryRef) {
+      const col = ensureCol(q.colName);
+      const limitConstraint = q.constraints.find((c) => c.kind === 'limit');
+      const maxDocs = limitConstraint?.limitCount ?? 1000;
+      const docs = Array.from(col.entries())
+        .filter(([, data]) => q.constraints.every((c) => matchesFilter(data, c)))
+        .slice(0, maxDocs)
+        .map(([id, data]) => makeSnap(q.colName, id, data));
+      return {
+        docs,
+        empty: docs.length === 0,
+        size: docs.length,
+      };
+    },
+    setDoc: setDocImpl,
+    updateDoc: updateDocImpl,
+    deleteDoc: deleteDocImpl,
+    writeBatch() {
+      const ops: Array<() => Promise<void>> = [];
+      return {
+        set(ref: DocRef, data: Record<string, unknown>, opts?: { merge?: boolean }) {
+          ops.push(() => setDocImpl(ref, data, opts));
+        },
+        update(ref: DocRef, data: Record<string, unknown>) {
+          ops.push(() => updateDocImpl(ref, data));
+        },
+        delete(ref: DocRef) {
+          ops.push(() => deleteDocImpl(ref));
+        },
+        async commit() {
+          for (const op of ops) await op();
+        },
+      };
+    },
+    async runTransaction<T>(
+      _db: unknown,
+      fn: (tx: {
+        get: (ref: DocRef) => ReturnType<typeof getDocImpl>;
+        set: (ref: DocRef, data: Record<string, unknown>, opts?: { merge?: boolean }) => void;
+        update: (ref: DocRef, data: Record<string, unknown>) => void;
+        delete: (ref: DocRef) => void;
+      }) => Promise<T>,
+    ): Promise<T> {
+      const ops: Array<() => Promise<void>> = [];
+      const tx = {
+        get: (ref: DocRef) => getDocImpl(ref),
+        set: (ref: DocRef, data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+          ops.push(() => setDocImpl(ref, data, opts));
+        },
+        update: (ref: DocRef, data: Record<string, unknown>) => {
+          ops.push(() => updateDocImpl(ref, data));
+        },
+        delete: (ref: DocRef) => {
+          ops.push(() => deleteDocImpl(ref));
+        },
+      };
+      const result = await fn(tx);
+      for (const op of ops) await op();
+      return result;
+    },
+  };
+
+  return {
+    store,
+    authRegistry,
+    appState,
+    ensureCol,
+    resetMockState: () => {
+      store.clear();
+      authRegistry.clear();
+      appState.primaryUser = null;
+      appState.secondaryUser = null;
+      appState.apps = [];
+      appState.autoIdSeq = 0;
+      appState.resetEmailsSent = [];
+    },
+    mockFirebaseApp,
+    mockFirebaseAuth,
+    mockFirebaseFirestore,
+  };
+});
+
+vi.mock('firebase/app', () => mockFirebaseApp);
+vi.mock('firebase/auth', () => mockFirebaseAuth);
+vi.mock('firebase/firestore', () => mockFirebaseFirestore);
+
+import {
+  bootstrapFirstAdmin,
+  handleClientApiRequest,
+  isBootstrapInitialized,
+} from '../src/services/clientRouter';
+import { resetRuntimeConfigCache } from '../src/lib/runtimeConfig';
+import { REQUIRED_USER_PROFILE_FIELDS, ServiceError } from '../src/services/helpers';
+import { previewStudentCsv } from '../src/shared/csv';
+import { deriveAttendanceQrToken, parseAttendanceQrPayload, QR_SLOT_MS } from '../src/services/qrCrypto';
+import { resolveRuntimeFirebaseAlignment } from '../server';
+
+async function callClientApi(
+  method: string,
+  path: string,
+  asUid?: string,
+  body?: unknown,
+): Promise<{ status: number; data: Record<string, unknown> }> {
+  if (asUid) {
+    appState.primaryUser = { uid: asUid, email: `${asUid}@ssp.edu.in` };
+  } else {
+    appState.primaryUser = null;
+  }
+
+  try {
+    const res = await handleClientApiRequest<Record<string, unknown>>(path, { method, body });
+    return { status: method === 'POST' ? 201 : 200, data: res ?? {} };
+  } catch (err) {
+    if (err instanceof ServiceError) {
+      return { status: err.status, data: { error: err.message } };
+    }
+    throw err;
+  }
+}
+
+function seedAccount(
+  uid: string,
+  role: 'admin' | 'teacher' | 'student',
+  name: string,
+  studentId?: string,
+  disabled = false,
+) {
+  const email = `${uid}@ssp.edu.in`;
+  authRegistry.set(email, { uid, email, displayName: name });
+  const now = new Date().toISOString();
+  ensureCol('users').set(uid, {
+    uid,
+    email,
+    name,
+    role,
+    studentId: studentId ?? null,
+    department: 'Computer Engineering',
+    semester: role === 'student' ? 5 : null,
+    phone: null,
+    disabled,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: 'admin_1',
+  });
+  ensureCol('directoryProfiles').set(uid, {
+    uid,
+    email,
+    name,
+    role,
+    studentId: studentId ?? null,
+    department: 'Computer Engineering',
+    semester: role === 'student' ? 5 : null,
+    disabled,
+    updatedAt: now,
+  });
+}
+
+describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
+  beforeEach(() => {
+    resetMockState();
+    resetRuntimeConfigCache();
+    vi.unstubAllEnvs();
+    seedAccount('admin_1', 'admin', 'SSP Head');
+    seedAccount('teacher_1', 'teacher', 'Prof. Kulkarni');
+    seedAccount('teacher_2', 'teacher', 'Prof. Deshmukh');
+    seedAccount('student_1', 'student', 'Aarav Mehta', 'SSP24001');
+    seedAccount('student_2', 'student', 'Bhavna Joshi', 'SSP24002');
+    seedAccount('student_3', 'student', 'Chirag Nair', 'SSP24003');
+    seedAccount('disabled_u', 'student', 'Blocked User', 'SSP24099', true);
+  });
+
+  it('supports one-time first-admin bootstrap and secondary-app provisioning without dropping Admin session', async () => {
+    expect(await isBootstrapInitialized()).toBe(false);
+    await bootstrapFirstAdmin({
+      name: 'Initial Head',
+      email: 'head.init@ssp.edu.in',
+      password: 'StrongPassword123!',
+    });
+    expect(await isBootstrapInitialized()).toBe(true);
+    expect(appState.primaryUser?.email).toBe('head.init@ssp.edu.in');
+
+    // Second bootstrap attempt is blocked
+    await expect(
+      bootstrapFirstAdmin({
+        name: 'Rogue Admin',
+        email: 'rogue@ssp.edu.in',
+        password: 'StrongPassword123!',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Admin creates a new student via secondary app and stays logged in
+    const createRes = await callClientApi('POST', '/api/users', 'admin_1', {
+      name: 'Neha Verma',
+      email: 'neha.verma@ssp.edu.in',
+      role: 'student',
+      studentId: 'SSP24055',
+      department: 'IT',
+      semester: 3,
+    });
+    expect(createRes.status).toBe(201);
+    expect(appState.primaryUser?.uid).toBe('admin_1');
+    expect(appState.secondaryUser).toBeNull();
+    expect(appState.resetEmailsSent).toContain('neha.verma@ssp.edu.in');
+
+    // CSV bulk import uses HashSet dedup and preserves Admin session
+    const csvRes = await callClientApi('POST', '/api/users/import-csv', 'admin_1', {
+      csvText: [
+        'email,name,studentId,department,semester',
+        'kiran@ssp.edu.in,Kiran Rao,SSP24060,CSE,4',
+        'kiran@ssp.edu.in,Kiran Dup,SSP24061,CSE,4',
+      ].join('\n'),
+    });
+    expect(csvRes.status).toBe(201);
+    expect(csvRes.data.createdCount).toBe(1);
+    expect(csvRes.data.duplicateCount).toBe(1);
+    expect(appState.primaryUser?.uid).toBe('admin_1');
+  });
+
+  it('rejects unauthorized requests, disabled accounts, and expired/tampered rotating QR tokens', async () => {
+    const noAuth = await callClientApi('GET', '/api/me');
+    expect(noAuth.status).toBe(401);
+
+    const disabledRes = await callClientApi('GET', '/api/me', 'disabled_u');
+    expect(disabledRes.status).toBe(403);
+
+    const nonAdminClub = await callClientApi('POST', '/api/clubs', 'student_1', {
+      name: 'Unauthorized Club',
+    });
+    expect(nonAdminClub.status).toBe(403);
+
+    // Expired & malformed QR validation
+    const now = Date.now();
+    const expiredQr = await deriveAttendanceQrToken('sess_1', 'seed_abc', now - QR_SLOT_MS * 2);
+    const expiredCheck = parseAttendanceQrPayload(expiredQr.payload, now);
+    expect(expiredCheck.valid).toBe(false);
+
+    const malformedCheck = parseAttendanceQrPayload('INVALID:PAYLOAD', now);
+    expect(malformedCheck.valid).toBe(false);
+  });
+
+  it('completes full lifecycle: club -> join -> approval -> event -> registration/waitlist -> QR+GPS -> certificate -> revoke -> public verify', async () => {
+    // 1. Admin creates club with teacher_1 as coordinator & student_1 as President
+    const clubRes = await callClientApi('POST', '/api/clubs', 'admin_1', {
+      name: 'SSP Robotics Guild',
+      category: 'Technical',
+      description: 'Autonomous robotics and embedded engineering club at SSP.',
+      rules: 'Attend weekly lab safety briefings.',
+      contactEmail: 'robotics@ssp.edu.in',
+      visibility: 'public',
+      capacity: 50,
+      facultyCoordinatorUid: 'teacher_1',
+      presidentUid: 'student_1',
+    });
+    expect(clubRes.status).toBe(201);
+    const clubId = (clubRes.data.club as { id: string }).id;
+    const joinCode = clubRes.data.joinCode as string;
+    expect(joinCode).toMatch(/^SSP-[A-Z0-9]{3}-[A-Z0-9]{6}$/);
+
+    // 2. Replace coordinator preserves old record and notifies both teachers
+    const replaceRes = await callClientApi('POST', `/api/clubs/${clubId}/coordinator`, 'admin_1', {
+      facultyCoordinatorUid: 'teacher_2',
+    });
+    expect(replaceRes.status).toBe(201);
+    const faDocs = Array.from(ensureCol('facultyAssignments').values());
+    expect(faDocs).toHaveLength(2);
+    expect(faDocs.find((f) => f.uid === 'teacher_1')?.active).toBe(false);
+    expect(faDocs.find((f) => f.uid === 'teacher_2')?.active).toBe(true);
+
+    // 3. Student 2 & Student 3 join via join code; duplicate join is blocked
+    const join2 = await callClientApi('POST', `/api/clubs/${clubId}/join-requests`, 'student_2', {
+      joinCode,
+      joinNote: 'Built ROS bots',
+    });
+    expect(join2.status).toBe(201);
+
+    const dupJoin = await callClientApi('POST', `/api/clubs/${clubId}/join-requests`, 'student_2', {
+      joinCode,
+    });
+    expect(dupJoin.status).toBe(409);
+
+    // Approve student_2; suspend student_3 and confirm suspended member cannot rejoin
+    const app2 = await callClientApi('PATCH', `/api/clubs/${clubId}/memberships/student_2`, 'student_1', {
+      status: 'approved',
+    });
+    expect(app2.status).toBe(200);
+
+    await callClientApi('POST', `/api/clubs/${clubId}/join-requests`, 'student_3', { joinCode });
+    await callClientApi('PATCH', `/api/clubs/${clubId}/memberships/student_3`, 'teacher_2', {
+      status: 'suspended',
+    });
+    const rejoinSuspended = await callClientApi('POST', `/api/clubs/${clubId}/join-requests`, 'student_3', {
+      joinCode,
+    });
+    expect(rejoinSuspended.status).toBe(403);
+
+    // Self-position assignment blocked
+    const positions = Array.from(ensureCol('positions').values());
+    const selfPos = await callClientApi('POST', `/api/clubs/${clubId}/positions/assign`, 'student_1', {
+      uid: 'student_1',
+      positionId: positions[0].id,
+    });
+    expect(selfPos.status).toBe(403);
+
+    // 4. Student 1 (President) proposes a club event with capacity=1; self-approval blocked
+    const now = Date.now();
+    const evCreate = await callClientApi('POST', '/api/events', 'student_1', {
+      type: 'club',
+      clubId,
+      title: 'RoboSprint Finals',
+      description: 'Campus autonomous rover race at SSP Main Ground.',
+      category: 'Competition',
+      venue: { name: 'SSP Main Ground', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 1,
+      eligibility: 'All SSP Students',
+      instructions: 'Bring student ID card',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      visibility: 'public',
+    });
+    expect(evCreate.status).toBe(201);
+    const eventId = (evCreate.data.event as { id: string }).id;
+
+    expect(
+      (await callClientApi('POST', `/api/events/${eventId}/transition`, 'student_1', { action: 'submit' }))
+        .status,
+    ).toBe(201);
+
+    // Self-approval blocked for event proposer
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${eventId}/transition`, 'student_1', {
+          action: 'faculty_approve',
+        })
+      ).status,
+    ).toBe(403);
+
+    // Teacher 2 approves (faculty) -> Admin approves -> Published
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${eventId}/transition`, 'teacher_2', {
+          action: 'faculty_approve',
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${eventId}/transition`, 'admin_1', {
+          action: 'admin_approve',
+        })
+      ).status,
+    ).toBe(201);
+
+    // 5. Registrations + Capacity=1 + Duplicate + FIFO Waitlist Promotion
+    const reg2 = await callClientApi('POST', `/api/events/${eventId}/register`, 'student_2', {});
+    expect(reg2.status).toBe(201);
+    expect((reg2.data.registration as { status: string }).status).toBe('registered');
+
+    const dupReg2 = await callClientApi('POST', `/api/events/${eventId}/register`, 'student_2', {});
+    expect(dupReg2.status).toBe(409);
+
+    const reg3 = await callClientApi('POST', `/api/events/${eventId}/register`, 'student_3', {});
+    expect(reg3.status).toBe(201);
+    expect((reg3.data.registration as { status: string }).status).toBe('waitlisted');
+
+    // Student 2 cancels -> Student 3 is promoted automatically!
+    const cancel2 = await callClientApi(
+      'POST',
+      `/api/events/${eventId}/cancel-registration`,
+      'student_2',
+      {},
+    );
+    expect(cancel2.status).toBe(201);
+    expect(cancel2.data.promotedUid).toBe('student_3');
+
+    // 6. Attendance window + outside geofence + QR check-in + duplicate check-in
+    const attWin = await callClientApi('POST', '/api/attendance/sessions', 'student_1', {
+      type: 'EVENT',
+      targetId: eventId,
+      radiusMeters: 100,
+      maxGpsAccuracyMeters: 150,
+    });
+    expect(attWin.status).toBe(201);
+    const attSessionId = (attWin.data.session as { id: string }).id;
+    const qrRes = await callClientApi('GET', `/api/attendance/sessions/${attSessionId}/qr`, 'student_1');
+    const activeQr = qrRes.data.payload as string;
+
+    const outsideCheckIn = await callClientApi('POST', '/api/attendance/check-in', 'student_3', {
+      qrPayload: activeQr,
+      lat: 18.5304, // >1 km away
+      lng: 73.8567,
+      accuracyMeters: 15,
+    });
+    expect(outsideCheckIn.status).toBe(403);
+
+    const validCheckIn = await callClientApi('POST', '/api/attendance/check-in', 'student_3', {
+      qrPayload: activeQr,
+      lat: 18.52045,
+      lng: 73.85675,
+      accuracyMeters: 12,
+    });
+    expect(validCheckIn.status).toBe(201);
+
+    const dupCheckIn = await callClientApi('POST', '/api/attendance/check-in', 'student_3', {
+      qrPayload: activeQr,
+      lat: 18.52045,
+      lng: 73.85675,
+      accuracyMeters: 12,
+    });
+    expect(dupCheckIn.status).toBe(409);
+
+    // 7. Certificate submission -> Coordinator verify -> Admin issue -> Revoke -> Public Verify
+    await callClientApi('POST', `/api/events/${eventId}/transition`, 'student_1', {
+      action: 'mark_completed',
+    });
+
+    const submitCert = await callClientApi('POST', '/api/certificates/submit', 'student_1', {
+      eventId,
+      entries: [{ uid: 'student_3', type: 'participation' }],
+    });
+    expect(submitCert.status).toBe(201);
+    const cert = (submitCert.data.created as Array<{ id: string; certificateNumber: string }>)[0];
+
+    expect(
+      (
+        await callClientApi('POST', `/api/certificates/${cert.id}/action`, 'teacher_2', {
+          action: 'coordinator_verify',
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await callClientApi('POST', `/api/certificates/${cert.id}/action`, 'admin_1', {
+          action: 'admin_approve',
+        })
+      ).status,
+    ).toBe(201);
+
+    const verifyValid = await callClientApi('GET', `/api/public/certificates/${cert.certificateNumber}`);
+    expect(verifyValid.status).toBe(200);
+    expect(verifyValid.data.status).toBe('valid');
+
+    // Revoke requires reason
+    const revokeNoReason = await callClientApi('POST', `/api/certificates/${cert.id}/action`, 'admin_1', {
+      action: 'revoke',
+      reason: '',
+    });
+    expect(revokeNoReason.status).toBe(400);
+
+    const revokeOk = await callClientApi('POST', `/api/certificates/${cert.id}/action`, 'admin_1', {
+      action: 'revoke',
+      reason: 'Disqualified after post-event audit',
+    });
+    expect(revokeOk.status).toBe(201);
+
+    const verifyRevoked = await callClientApi('GET', `/api/public/certificates/${cert.certificateNumber}`);
+    expect(verifyRevoked.status).toBe(200);
+    expect(verifyRevoked.data.status).toBe('revoked');
+
+    // 8. Cancelled event blocks registration & check-in
+    const ev2 = await callClientApi('POST', '/api/events', 'admin_1', {
+      type: 'college',
+      title: 'Cancelled Seminar',
+      description: 'Test event to verify cancellation blocks registration.',
+      category: 'Seminar',
+      venue: { name: 'Auditorium', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 30,
+      eligibility: 'All SSP Students',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      visibility: 'public',
+    });
+    const ev2Id = (ev2.data.event as { id: string }).id;
+    await callClientApi('POST', `/api/events/${ev2Id}/transition`, 'admin_1', { action: 'submit' });
+    await callClientApi('POST', `/api/events/${ev2Id}/transition`, 'admin_1', { action: 'cancel' });
+
+    const regCancelled = await callClientApi('POST', `/api/events/${ev2Id}/register`, 'student_2', {});
+    expect(regCancelled.status).toBe(400);
+  });
+
+  it('aligns frontend & server Firebase config and auto-provisions/repairs ONLY ADMIN_EMAIL on login with sanitized diagnostics', async () => {
+    vi.stubEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID', 'ais-applet-f6f215be-1264-4ff3-a966-422434b7ece3');
+    const alignment = resolveRuntimeFirebaseAlignment();
+    expect(alignment.aligned).toBe(true);
+    expect(alignment.projectId).toBe('dynamic-acolyte-3lhpf');
+    expect(alignment.databaseId).toBe('ai-studio-f6f215be-1264-4ff3-a966-422434b7ece3');
+    expect(alignment.serverProjectId).toBe(alignment.projectId);
+    expect(alignment.serverDatabaseId).toBe(alignment.databaseId);
+    expect(alignment.ignoredDatabaseOverride).toBe('ais-applet-f6f215be-1264-4ff3-a966-422434b7ece3');
+
+    // 1. Configure ADMIN_EMAIL for login-time provisioning
+    vi.stubEnv('VITE_ADMIN_EMAIL', 'designated.head@ssp.edu.in');
+    resetRuntimeConfigCache();
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      // Signed-in Auth user matches ADMIN_EMAIL, but users/{uid} does NOT exist yet
+      appState.primaryUser = { uid: 'auth_admin_uid', email: 'designated.head@ssp.edu.in' };
+      const firstLogin = await handleClientApiRequest<{ profile: Record<string, unknown> }>('/api/me');
+      expect(firstLogin.profile.uid).toBe('auth_admin_uid');
+      expect(firstLogin.profile.email).toBe('designated.head@ssp.edu.in');
+      expect(firstLogin.profile.role).toBe('admin');
+      expect(firstLogin.profile.disabled).toBe(false);
+
+      const storedUser = ensureCol('users').get('auth_admin_uid');
+      expect(storedUser).toBeDefined();
+      for (const field of REQUIRED_USER_PROFILE_FIELDS) {
+        expect(storedUser?.[field]).not.toBeUndefined();
+      }
+      expect(ensureCol('directoryProfiles').get('auth_admin_uid')?.role).toBe('admin');
+      expect(ensureCol('settings').get('bootstrap')?.adminEmail).toBe('designated.head@ssp.edu.in');
+
+      // 2. Corrupt the ADMIN_EMAIL user profile (wrong role, disabled, missing createdBy, string timestamp) -> auto-repairs on login
+      ensureCol('users').set('auth_admin_uid', {
+        uid: 'auth_admin_uid',
+        email: 'designated.head@ssp.edu.in',
+        name: 'Designated Head',
+        role: 'student',
+        disabled: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+      const repairedLogin = await handleClientApiRequest<{ profile: Record<string, unknown> }>('/api/me');
+      expect(repairedLogin.profile.role).toBe('admin');
+      expect(repairedLogin.profile.disabled).toBe(false);
+      expect(ensureCol('users').get('auth_admin_uid')?.createdBy).toBe('auth_admin_uid');
+      expect(warnSpy).toHaveBeenCalled();
+
+      // 3. Non-ADMIN_EMAIL user without a users/{uid} doc is NEVER auto-provisioned and logs failure reason without secrets
+      appState.primaryUser = { uid: 'unprovisioned_other', email: 'intruder@ssp.edu.in' };
+      await expect(handleClientApiRequest('/api/me')).rejects.toMatchObject({
+        status: 403,
+        code: 'PROFILE_MISSING',
+      });
+      expect(ensureCol('users').get('unprovisioned_other')).toBeUndefined();
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[SSP Auth Profile Failure]',
+        expect.stringContaining('"projectId":"dynamic-acolyte-3lhpf"'),
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[SSP Auth Profile Failure]',
+        expect.stringContaining('"uid":"unprovisioned_other"'),
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[SSP Auth Profile Failure]',
+        expect.stringContaining('"missingFields":["document_missing"]'),
+      );
+
+      // 4. Non-ADMIN_EMAIL user with incomplete fields fails with PROFILE_INVALID and reports missingFields
+      ensureCol('users').set('partial_student', {
+        uid: 'partial_student',
+        email: 'partial@ssp.edu.in',
+        role: 'student',
+      });
+      appState.primaryUser = { uid: 'partial_student', email: 'partial@ssp.edu.in' };
+      await expect(handleClientApiRequest('/api/me')).rejects.toMatchObject({
+        status: 403,
+        code: 'PROFILE_INVALID',
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[SSP Auth Profile Failure]',
+        expect.stringContaining('"missingFields":["name","disabled","createdAt","updatedAt","createdBy"]'),
+      );
+    } finally {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('previews CSV with BOM, CRLF, extra spaces, mixed-case headers and repairs existing Auth accounts without profiles', async () => {
+    const csvWithBomAndCrlf =
+      '\uFEFF  Student ID ,  NAME ,  Email  , Department , Semester , Password  \r\n' +
+      ' SSP24101 , Asha Nair , asha.nair@ssp.edu.in , CSE , 5 , Pass@2026 \r\n' +
+      ' SSP24102 , Orphan User , orphan.auth@ssp.edu.in , ECE , 4 , Orphan@123 \r\n' +
+      ' SSP24103 , Asha Dup , asha.nair@ssp.edu.in , CSE , 5 , Pass@2026 \r\n' +
+      ' SSP24104 , Short Pass , bad.pass@ssp.edu.in , IT , 9 , 123 \r\n';
+
+    const preview = previewStudentCsv(csvWithBomAndCrlf, { requirePassword: true });
+    expect(preview.missingRequiredHeaders).toEqual([]);
+    expect(preview.rows).toHaveLength(4);
+    expect(preview.validCount).toBe(2);
+    expect(preview.duplicateCount).toBe(1);
+    expect(preview.errorCount).toBe(1);
+    expect(preview.rows[0].studentId).toBe('SSP24101');
+    expect(preview.rows[0].password).toBe('Pass@2026');
+
+    // Pre-seed an Auth-only user with NO Firestore users/{uid} document
+    authRegistry.set('orphan.auth@ssp.edu.in', {
+      uid: 'orphan_auth_uid_9',
+      email: 'orphan.auth@ssp.edu.in',
+      displayName: 'Orphan User',
+    });
+
+    const batchRows = preview.rows
+      .filter((r) => r.status === 'valid' && r.semester !== null)
+      .map((r) => ({
+        rowNumber: r.rowNumber,
+        studentId: r.studentId,
+        name: r.name,
+        email: r.email,
+        department: r.department,
+        semester: r.semester!,
+        password: r.password,
+      }));
+
+    const res = await callClientApi('POST', '/api/users/import-csv', 'admin_1', {
+      rows: batchRows,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.data.createdCount).toBe(1);
+    expect(res.data.repairedCount).toBe(1);
+    expect(res.data.duplicateCount).toBe(0);
+    expect(res.data.errorCount).toBe(0);
+
+    const repairedProfile = ensureCol('users').get('orphan_auth_uid_9');
+    expect(repairedProfile).toBeDefined();
+    expect(repairedProfile?.role).toBe('student');
+    expect(repairedProfile?.disabled).toBe(false);
+    expect(repairedProfile?.studentId).toBe('SSP24102');
+    for (const field of REQUIRED_USER_PROFILE_FIELDS) {
+      expect(repairedProfile?.[field]).not.toBeUndefined();
+    }
+    expect(ensureCol('directoryProfiles').get('orphan_auth_uid_9')?.role).toBe('student');
+    expect(appState.primaryUser?.uid).toBe('admin_1');
+    expect(appState.secondaryUser).toBeNull();
+  });
+});

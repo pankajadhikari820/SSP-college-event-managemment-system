@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-ssp-indigo: #312E81;
+  --color-ssp-primary: #4F46E5;
+  --color-ssp-primary-hover: #4338CA;
+  --color-ssp-gold: #D4A017;
+  --color-ssp-bg: #F8FAFC;
+  --color-ssp-surface: #FFFFFF;
+  --color-ssp-text: #0F172A;
+  --color-ssp-muted: #64748B;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color: #0F172A;
+    background-color: #F8FAFC;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Uniform stroke width across all lucide-react icons */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp custom Leaflet pin without broken PNG icon paths */
+.ssp-map-pin-wrapper {
+  background: transparent;
+  border: 0;
+}

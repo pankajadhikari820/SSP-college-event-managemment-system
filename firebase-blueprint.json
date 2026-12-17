@@ -1,0 +1,513 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "SSP portal account profile with strict single-account role and disabled state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"] },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 100 },
+        "semester": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 24 },
+        "disabled": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "name", "role", "disabled", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Club": {
+      "title": "Club",
+      "description": "Official SSP campus club record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "rules": { "type": "string", "maxLength": 2000 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 180 },
+        "visibility": { "type": "string", "enum": ["public", "campus_only"] },
+        "capacity": { "type": "number" },
+        "memberCount": { "type": "number" },
+        "logoMediaId": { "type": "string", "maxLength": 128 },
+        "coverMediaId": { "type": "string", "maxLength": 128 },
+        "facultyCoordinatorUid": { "type": "string", "maxLength": 128 },
+        "facultyCoordinatorName": { "type": "string", "maxLength": 120 },
+        "presidentUid": { "type": "string", "maxLength": 128 },
+        "presidentName": { "type": "string", "maxLength": 120 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "category", "description", "contactEmail", "visibility", "capacity", "memberCount", "archived", "createdAt", "updatedAt", "createdBy"]
+    },
+    "ClubSecret": {
+      "title": "ClubSecret",
+      "description": "Server-only join code storage for clubs.",
+      "type": "object",
+      "properties": {
+        "clubId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "joinCode": { "type": "string", "pattern": "^SSP-[A-Z0-9]{3}-[A-Z0-9]{6}$" },
+        "revoked": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["clubId", "joinCode", "revoked", "updatedAt"]
+    },
+    "Media": {
+      "title": "Media",
+      "description": "Compressed WebP image under 150 KB stored one image per document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "mimeType": { "type": "string", "enum": ["image/webp"] },
+        "base64Data": { "type": "string", "maxLength": 220000 },
+        "sizeBytes": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "purpose": { "type": "string", "enum": ["club_logo", "club_cover", "event_poster", "gallery_photo"] },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mimeType", "base64Data", "sizeBytes", "isPublic", "purpose", "createdAt", "createdBy"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Student membership in a club keyed by clubId_uid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "clubId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "status": { "type": "string", "enum": ["pending", "info_requested", "approved", "rejected", "withdrawn", "suspended", "former"] },
+        "joinNote": { "type": "string", "maxLength": 500 },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "positionId": { "type": "string", "maxLength": 128 },
+        "positionTitle": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "clubId", "uid", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Position": {
+      "title": "Position",
+      "description": "Configurable club officer position definition and assignment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "clubId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "clubId", "title", "active", "createdAt", "updatedAt", "createdBy"]
+    },
+    "FacultyAssignment": {
+      "title": "FacultyAssignment",
+      "description": "Historical and active faculty coordinator assignment per club.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clubId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "startedAt": { "type": "string" },
+        "endedAt": { "type": "string" }
+      },
+      "required": ["id", "clubId", "uid", "active", "startedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Club event or College event with approval state machine and venue geofence.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["club", "college"] },
+        "clubId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "capacity": { "type": "number" },
+        "registeredCount": { "type": "number" },
+        "waitlistCount": { "type": "number" },
+        "participationMode": { "type": "string", "enum": ["individual", "team"] },
+        "visibility": { "type": "string", "enum": ["public", "campus_only"] },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "pending_faculty", "pending_admin", "changes_requested", "rejected", "published", "ongoing", "completed", "cancelled"]
+        },
+        "startAt": { "type": "string" },
+        "endAt": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "type", "title", "status", "capacity", "startAt", "endAt", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Event registration keyed by eventId_uid with waitlist position.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "confirmationId": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["registered", "waitlisted", "cancelled"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "eventId", "uid", "confirmationId", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Event team metadata for team-based registrations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "leaderUid": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "eventId", "leaderUid", "teamName", "createdAt"]
+    },
+    "PracticeSession": {
+      "title": "PracticeSession",
+      "description": "Club practice request with interval clash validation and faculty approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clubId": { "type": "string", "maxLength": 128 },
+        "purpose": { "type": "string", "maxLength": 300 },
+        "date": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "expectedParticipants": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_faculty", "changes_requested", "approved", "rejected", "cancelled"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "clubId", "purpose", "date", "startTime", "endTime", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Active or closed QR+GPS attendance window for EVENT or PRACTICE.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["EVENT", "PRACTICE"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "openedAt": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "type", "targetId", "active", "openedAt", "createdAt", "createdBy"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Verified attendance check-in keyed by sessionId_uid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["EVENT", "PRACTICE"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "method": { "type": "string", "enum": ["qr_gps", "manual_correction"] },
+        "checkedInAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "sessionId", "type", "targetId", "uid", "method", "checkedInAt", "createdAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Three-step verified certificate keyed by eventId_uid_type.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256 },
+        "certificateNumber": { "type": "string", "maxLength": 64 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["participation", "volunteer", "winner", "runner-up", "achievement", "custom"] },
+        "status": { "type": "string", "enum": ["pending_coordinator", "pending_admin", "issued", "rejected", "revoked"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "certificateNumber", "eventId", "uid", "type", "status", "createdAt", "updatedAt"]
+    },
+    "PublicCertificate": {
+      "title": "PublicCertificate",
+      "description": "Safe public projection keyed by certificateNumber without private student email/phone.",
+      "type": "object",
+      "properties": {
+        "certificateNumber": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "eventTitle": { "type": "string", "maxLength": 140 },
+        "issuedAt": { "type": "string" }
+      },
+      "required": ["certificateNumber", "status", "recipientName", "eventTitle", "issuedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "College-wide or club-scoped announcement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["college", "club"] },
+        "clubId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "scope", "title", "body", "published", "createdAt", "createdBy"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Post-event attendee rating and review keyed by eventId_uid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "eventId", "uid", "rating", "comment", "createdAt"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Event photo gallery reference pointing to compressed WebP media doc (max 10 per event).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "mediaId": { "type": "string", "maxLength": 128 },
+        "caption": { "type": "string", "maxLength": 300 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "eventId", "mediaId", "isPublic", "createdAt", "createdBy"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Server-generated in-app notification for a single user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 500 },
+        "link": { "type": "string", "maxLength": 256 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "uid", "title", "body", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin-readable audit log of privileged server actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "actorUid", "action", "targetType", "targetId", "createdAt"]
+    },
+    "PolicySettings": {
+      "title": "PolicySettings",
+      "description": "Admin-configurable governance policy document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "requireAdminEventApproval": { "type": "boolean" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "requireAdminEventApproval", "updatedAt", "updatedBy"]
+    },
+    "DirectoryProfile": {
+      "title": "DirectoryProfile",
+      "description": "Campus staff directory projection readable by Admin and Teachers without exposing private phone numbers to students.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"] },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 100 },
+        "semester": { "type": "number" },
+        "disabled": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "name", "role", "disabled", "updatedAt"]
+    },
+    "JoinCodeLookup": {
+      "title": "JoinCodeLookup",
+      "description": "Exact-key join code index allowing getDoc lookup by active users without listing all join codes.",
+      "type": "object",
+      "properties": {
+        "joinCode": { "type": "string", "pattern": "^SSP-[A-Z0-9]{3}-[A-Z0-9]{6}$" },
+        "clubId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["joinCode", "clubId", "active", "updatedAt"]
+    },
+    "EventWaitlist": {
+      "title": "EventWaitlist",
+      "description": "PII-free waitlist queue entry keyed by eventId_uid for atomic FIFO promotion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "status": { "type": "string", "enum": ["waiting", "promoted", "cancelled"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "eventId", "uid", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceQrSecret": {
+      "title": "AttendanceQrSecret",
+      "description": "Per-session QR HMAC seed readable only by authorized attendance takers, coordinators, and admins.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "clubId": { "type": "string", "maxLength": 128 },
+        "qrSeed": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["sessionId", "qrSeed", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles containing PII and role metadata; readable only by owner or admin."
+    },
+    "/directoryProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/DirectoryProfile" },
+      "description": "Staff-accessible directory profile projection without phone numbers."
+    },
+    "/clubs/{clubId}": {
+      "schema": { "$ref": "#/entities/Club" },
+      "description": "Club directory documents."
+    },
+    "/clubSecrets/{clubId}": {
+      "schema": { "$ref": "#/entities/ClubSecret" },
+      "description": "Club join codes readable by admin, coordinator, and manage_members officers."
+    },
+    "/joinCodeLookup/{joinCode}": {
+      "schema": { "$ref": "#/entities/JoinCodeLookup" },
+      "description": "Exact-key lookup doc mapping SSP-XXX-XXXXXX to clubId; list restricted to admin."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/Media" },
+      "description": "Compressed WebP image documents (<150 KB)."
+    },
+    "/memberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/Membership" },
+      "description": "Fixed-ID clubId_uid membership records."
+    },
+    "/positions/{positionId}": {
+      "schema": { "$ref": "#/entities/Position" },
+      "description": "Club configurable officer positions."
+    },
+    "/positionAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Position" },
+      "description": "Historical and current officer position assignments."
+    },
+    "/facultyAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/FacultyAssignment" },
+      "description": "Historical and current faculty coordinator assignments."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user in-app notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable action audit log readable only by admin."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Club and college events."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Event registrations keyed by eventId_uid."
+    },
+    "/eventWaitlist/{waitlistId}": {
+      "schema": { "$ref": "#/entities/EventWaitlist" },
+      "description": "PII-free waitlist entries for atomic FIFO promotion."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Event team registrations."
+    },
+    "/practiceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PracticeSession" },
+      "description": "Club practice session requests."
+    },
+    "/attendanceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "QR + geofence attendance windows with SHA-256 activeTokenHash."
+    },
+    "/attendanceQrSecrets/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceQrSecret" },
+      "description": "Organizer-only QR HMAC seed per attendance session."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Verified attendance records keyed by sessionId_uid."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Issued participation certificates keyed by eventId_uid_type."
+    },
+    "/publicCertificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/PublicCertificate" },
+      "description": "Safe public certificate verification records."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "College and club announcements."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Post-event ratings and feedback."
+    },
+    "/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Event photo gallery items."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PolicySettings" },
+      "description": "System policy and one-time bootstrap settings."
+    }
+  }
+}
