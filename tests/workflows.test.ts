@@ -1357,4 +1357,167 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     expect(officerCancel.status).toBe(201);
     expect((officerCancel.data.event as { status: string }).status).toBe('cancelled');
   });
+
+  it('handles firstLoginCompleted=false activation, enforces PATCH capacity/immutability guards, allows Admin-proposed club event approval after faculty review, and verifies student waitlist FIFO + my-registrations + roster', async () => {
+    const now = Date.now();
+    // 1. User with only firstLoginCompleted=false still requires setup and completes activation cleanly
+    const staffEmail = 'staff_pending@ssp.edu.in';
+    authRegistry.set(staffEmail, {
+      uid: 'staff_pending',
+      email: staffEmail,
+      displayName: 'Pending Staff',
+      password: 'admin123',
+    });
+    const isoNow = new Date(now).toISOString();
+    ensureCol('users').set('staff_pending', {
+      uid: 'staff_pending',
+      email: staffEmail,
+      name: 'Pending Staff',
+      role: 'staff',
+      studentId: null,
+      department: 'Administration',
+      semester: null,
+      phone: null,
+      disabled: false,
+      mustChangePassword: false,
+      firstLoginCompleted: false,
+      accountStatus: 'ACTIVE',
+      createdAt: isoNow,
+      updatedAt: isoNow,
+      createdBy: 'admin_1',
+    });
+    ensureCol('directoryProfiles').set('staff_pending', {
+      uid: 'staff_pending',
+      email: staffEmail,
+      name: 'Pending Staff',
+      role: 'staff',
+      studentId: null,
+      department: 'Administration',
+      semester: null,
+      disabled: false,
+      updatedAt: isoNow,
+    });
+
+    const blockedMe = await callClientApi('GET', '/api/events', 'staff_pending');
+    expect(blockedMe.status).toBe(403);
+    expect(String(blockedMe.data.error)).toMatch(/password|first-login|setup/i);
+
+    const activateRes = await callClientApi('POST', '/api/auth/complete-password-change', 'staff_pending');
+    expect(activateRes.status).toBe(201);
+    const updatedUser = ensureCol('users').get('staff_pending');
+    expect(updatedUser?.mustChangePassword).toBe(false);
+    expect(updatedUser?.firstLoginCompleted).toBe(true);
+    expect(updatedUser?.accountStatus).toBe('ACTIVE');
+
+    // Re-calling complete-password-change is idempotent
+    const secondCall = await callClientApi('POST', '/api/auth/complete-password-change', 'staff_pending');
+    expect(secondCall.status).toBe(201);
+    expect(secondCall.data.alreadyCompleted).toBe(true);
+
+    // 2. Admin-proposed club event -> faculty_approve -> admin_approve succeeds cleanly (no deadlock)
+    seedAccount('admin_ev', 'admin', 'SSP Admin');
+    seedAccount('coord_ev', 'teacher', 'Coord');
+    seedAccount('stu_a', 'student', 'Student A', 'SSP26A');
+    seedAccount('stu_b', 'student', 'Student B', 'SSP26B');
+
+    const clubRes = await callClientApi('POST', '/api/clubs', 'admin_ev', {
+      name: 'Robotics Guild',
+      category: 'Technical',
+      description: 'Campus robotics and autonomous hardware collective.',
+      contactEmail: 'robotics@ssp.edu.in',
+      visibility: 'public',
+      capacity: 50,
+      facultyCoordinatorUid: 'coord_ev',
+    });
+    expect(clubRes.status).toBe(201);
+    const clubId = (clubRes.data.club as { id: string }).id;
+
+    const adminClubEvRes = await callClientApi('POST', '/api/events', 'admin_ev', {
+      type: 'club',
+      clubId,
+      title: 'RoboSprint Finals',
+      description: 'Annual inter-department robotics sprint challenge.',
+      category: 'Workshop',
+      venue: { name: 'Robotics Arena', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 1,
+      eligibility: 'All SSP Students',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      visibility: 'public',
+    });
+    expect(adminClubEvRes.status).toBe(201);
+    const evId = (adminClubEvRes.data.event as { id: string }).id;
+
+    expect(
+      (await callClientApi('POST', `/api/events/${evId}/transition`, 'admin_ev', { action: 'submit' })).status,
+    ).toBe(201);
+
+    // Admin CANNOT skip faculty review on own pending_faculty proposal
+    expect(
+      (await callClientApi('POST', `/api/events/${evId}/transition`, 'admin_ev', { action: 'admin_approve' })).status,
+    ).toBe(403);
+
+    // Faculty Coordinator approves -> pending_admin
+    const facApprove = await callClientApi('POST', `/api/events/${evId}/transition`, 'coord_ev', {
+      action: 'faculty_approve',
+    });
+    expect(facApprove.status).toBe(201);
+    expect((facApprove.data.event as { status: string }).status).toBe('pending_admin');
+
+    // Admin CAN finalize pending_admin club event -> published
+    const admPublish = await callClientApi('POST', `/api/events/${evId}/transition`, 'admin_ev', {
+      action: 'admin_approve',
+    });
+    expect(admPublish.status).toBe(201);
+    expect((admPublish.data.event as { status: string }).status).toBe('published');
+
+    // Cannot request_changes on already published event
+    expect(
+      (await callClientApi('POST', `/api/events/${evId}/transition`, 'admin_ev', { action: 'request_changes' })).status,
+    ).toBe(400);
+
+    // 3. Registration, duplicate guard, waitlist FIFO promotion, PATCH capacity guard, roster & my-registrations
+    const regA = await callClientApi('POST', `/api/events/${evId}/register`, 'stu_a', {});
+    expect(regA.status).toBe(201);
+    expect((regA.data.registration as { status: string }).status).toBe('registered');
+
+    // Duplicate blocked
+    expect((await callClientApi('POST', `/api/events/${evId}/register`, 'stu_a', {})).status).toBe(409);
+
+    // Second student waitlisted
+    const regB = await callClientApi('POST', `/api/events/${evId}/register`, 'stu_b', {});
+    expect(regB.status).toBe(201);
+    expect((regB.data.registration as { status: string }).status).toBe('waitlisted');
+
+    // Immutable type edit rejected cleanly (400)
+    expect(
+      (await callClientApi('PATCH', `/api/events/${evId}`, 'admin_ev', { type: 'college' })).status,
+    ).toBe(400);
+
+    // Increase capacity to 2 succeeds, then verify roster & my-registrations
+    expect(
+      (await callClientApi('PATCH', `/api/events/${evId}`, 'admin_ev', { capacity: 2 })).status,
+    ).toBe(200);
+
+    // Cancel Student A -> Student B promoted automatically
+    const cancelA = await callClientApi('POST', `/api/events/${evId}/cancel-registration`, 'stu_a', {});
+    expect(cancelA.status).toBe(201);
+    expect(cancelA.data.promotedUid).toBe('stu_b');
+
+    const myRegsB = await callClientApi('GET', '/api/my-registrations', 'stu_b');
+    expect(myRegsB.status).toBe(200);
+    expect((myRegsB.data.registrations as Array<{ eventId: string; status: string }>)[0].status).toBe(
+      'registered',
+    );
+
+    const roster = await callClientApi('GET', `/api/events/${evId}/registrations`, 'coord_ev');
+    expect(roster.status).toBe(200);
+    expect((roster.data.registrations as unknown[]).length).toBe(2);
+  });
 });

@@ -83,12 +83,19 @@ export function inspectUserProfileFields(
 }
 
 export function requiresFirstLoginPasswordSetup(
-  profile: Pick<UserProfile, 'role' | 'mustChangePassword' | 'accountStatus'> | null | undefined,
+  profile:
+    | Pick<UserProfile, 'role' | 'mustChangePassword' | 'accountStatus' | 'firstLoginCompleted'>
+    | null
+    | undefined,
 ): boolean {
   if (!profile) return false;
   // Admin account and Admin authentication flow are strictly exempt from first-login password setup.
   if (profile.role === 'admin') return false;
-  return Boolean(profile.mustChangePassword || profile.accountStatus === 'FIRST_LOGIN_PENDING');
+  return Boolean(
+    profile.mustChangePassword ||
+      profile.accountStatus === 'FIRST_LOGIN_PENDING' ||
+      profile.firstLoginCompleted === false,
+  );
 }
 
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

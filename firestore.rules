@@ -341,7 +341,7 @@ service cloud.firestore {
         && d.registeredCount is int && d.registeredCount >= 0 && d.registeredCount <= d.capacity
         && d.waitlistCount is int && d.waitlistCount >= 0
         && d.eligibility is string && d.eligibility.size() >= 2 && d.eligibility.size() <= 300
-        && (!('instructions' in d) || (d.instructions is string && d.instructions.size() <= 2000))
+        && (!('instructions' in d) || d.instructions == null || (d.instructions is string && d.instructions.size() <= 2000))
         && d.participationMode in ['individual', 'team']
         && d.minTeamSize is int && d.minTeamSize >= 1 && d.minTeamSize <= 20
         && d.maxTeamSize is int && d.maxTeamSize >= 1 && d.maxTeamSize <= 20
@@ -672,10 +672,7 @@ service cloud.firestore {
             && userDoc().disabled == false
             && userDoc().role != 'admin'
             && request.auth.uid == uid
-            && (
-              (('mustChangePassword' in existing()) && existing().mustChangePassword == true) ||
-              (('accountStatus' in existing()) && existing().accountStatus == 'FIRST_LOGIN_PENDING')
-            )
+            && !hasCompletedPasswordSetup()
             && ('mustChangePassword' in incoming())
             && incoming().mustChangePassword == false
             && ('firstLoginCompleted' in incoming())
@@ -1061,10 +1058,13 @@ service cloud.firestore {
             )
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])
           ) ||
-          // Action 3: Faculty Coordinator or Admin approves / requests changes / rejects (NO SELF-APPROVAL)
+          // Action 3: Faculty Coordinator or Admin approves / requests changes / rejects (NO SELF-APPROVAL; Admin may finalize club event after Faculty Coordinator verification)
           (
             (isAdmin() || (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)))
-            && existing().createdBy != request.auth.uid
+            && (
+              existing().createdBy != request.auth.uid ||
+              (isAdmin() && existing().type == 'club' && existing().status == 'pending_admin')
+            )
             && existing().status in ['pending_faculty', 'pending_admin']
             && incoming().status in ['pending_admin', 'published', 'changes_requested', 'rejected']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])

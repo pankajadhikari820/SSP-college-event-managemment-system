@@ -15,6 +15,34 @@ import { isBootstrapInProgress } from '../services/clientRouter';
 import { requiresFirstLoginPasswordSetup } from '../services/helpers';
 import type { ClubWorkspaceSummary, MeResponse } from '../shared/types';
 
+const FIRST_LOGIN_AUTH_DONE_PREFIX = 'ssp_first_login_auth_done_';
+
+function getAuthDoneStorageKey(uid: string): string {
+  return `${FIRST_LOGIN_AUTH_DONE_PREFIX}${uid}`;
+}
+
+function readAuthPasswordDoneFlag(uid: string | null | undefined): boolean {
+  if (!uid || typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(getAuthDoneStorageKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeAuthPasswordDoneFlag(uid: string, done: boolean): void {
+  if (!uid || typeof window === 'undefined') return;
+  try {
+    if (done) {
+      window.sessionStorage.setItem(getAuthDoneStorageKey(uid), '1');
+    } else {
+      window.sessionStorage.removeItem(getAuthDoneStorageKey(uid));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface SignInResult {
   ok: boolean;
   requiresPasswordSetup: boolean;
@@ -25,6 +53,7 @@ interface AuthContextValue {
   firebaseUser: User | null;
   me: MeResponse | null;
   meError: string | null;
+  firstLoginAuthPasswordUpdated: boolean;
   activeWorkspace: ClubWorkspaceSummary | null;
   setActiveWorkspaceId: (clubId: string | null) => void;
   refreshMe: () => Promise<void>;
@@ -41,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meError, setMeError] = useState<string | null>(null);
+  const [firstLoginAuthPasswordUpdated, setFirstLoginAuthPasswordUpdated] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const preservedDeletedErrorRef = useRef<string | null>(null);
 
@@ -48,12 +78,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user) {
       setMe(null);
       setMeError(preservedDeletedErrorRef.current);
+      setFirstLoginAuthPasswordUpdated(false);
       setActiveWorkspaceId(null);
       return null;
     }
+    setFirstLoginAuthPasswordUpdated(readAuthPasswordDoneFlag(user.uid));
     try {
       const data = await apiFetch<MeResponse>('/api/me');
       preservedDeletedErrorRef.current = null;
+      if (!requiresFirstLoginPasswordSetup(data.profile)) {
+        writeAuthPasswordDoneFlag(user.uid, false);
+        setFirstLoginAuthPasswordUpdated(false);
+      }
       setMe(data);
       setMeError(null);
       setActiveWorkspaceId((prev) => {
@@ -71,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         preservedDeletedErrorRef.current = deletedMessage;
         setMe(null);
         setFirebaseUser(null);
+        setFirstLoginAuthPasswordUpdated(false);
         setActiveWorkspaceId(null);
         setMeError(deletedMessage);
         await firebaseSignOut(auth).catch(() => undefined);
@@ -116,40 +153,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         throw new Error('Your session expired. Please sign in again.');
       }
-      const trimmed = newPassword.trim();
-      if (trimmed.length < 8) {
-        throw new Error('New password must be at least 8 characters long.');
-      }
-      if (trimmed === DEFAULT_INITIAL_PASSWORD) {
-        throw new Error(`New password cannot be "${DEFAULT_INITIAL_PASSWORD}".`);
-      }
 
-      try {
-        await updatePassword(user, trimmed);
-      } catch (err) {
-        const code = (err as { code?: string } | null)?.code ?? '';
-        const msg = err instanceof Error ? err.message : String(err);
-        if (
-          code === 'auth/requires-recent-login' ||
-          msg.includes('auth/requires-recent-login')
-        ) {
-          if (user.email && currentPassword) {
-            const cred = EmailAuthProvider.credential(user.email, currentPassword);
-            await reauthenticateWithCredential(user, cred);
-            await updatePassword(user, trimmed);
-          } else {
-            const reauthErr = new Error(
-              'Please enter your current password to verify your identity before updating your password.',
-            ) as Error & { code?: string };
-            reauthErr.code = 'REAUTH_REQUIRED';
-            throw reauthErr;
-          }
-        } else {
-          throw err;
+      const authAlreadyUpdated =
+        readAuthPasswordDoneFlag(user.uid) || firstLoginAuthPasswordUpdated;
+
+      if (!authAlreadyUpdated) {
+        const trimmed = newPassword.trim();
+        if (trimmed.length < 8) {
+          throw new Error('New password must be at least 8 characters long.');
         }
+        if (trimmed === DEFAULT_INITIAL_PASSWORD) {
+          throw new Error(`New password cannot be "${DEFAULT_INITIAL_PASSWORD}".`);
+        }
+
+        try {
+          await updatePassword(user, trimmed);
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code ?? '';
+          const msg = err instanceof Error ? err.message : String(err);
+          if (
+            code === 'auth/requires-recent-login' ||
+            msg.includes('auth/requires-recent-login')
+          ) {
+            if (user.email && currentPassword) {
+              const cred = EmailAuthProvider.credential(user.email, currentPassword);
+              await reauthenticateWithCredential(user, cred);
+              await updatePassword(user, trimmed);
+            } else {
+              const reauthErr = new Error(
+                'Please enter your current password to verify your identity before updating your password.',
+              ) as Error & { code?: string };
+              reauthErr.code = 'REAUTH_REQUIRED';
+              throw reauthErr;
+            }
+          } else {
+            throw err;
+          }
+        }
+
+        writeAuthPasswordDoneFlag(user.uid, true);
+        setFirstLoginAuthPasswordUpdated(true);
       }
 
       await apiFetch('/api/auth/complete-password-change', { method: 'POST' });
+      writeAuthPasswordDoneFlag(user.uid, false);
+      setFirstLoginAuthPasswordUpdated(false);
       preservedDeletedErrorRef.current = null;
       await firebaseSignOut(auth).catch(() => undefined);
       setMe(null);
@@ -157,12 +205,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMeError(null);
       setActiveWorkspaceId(null);
     },
-    [],
+    [firstLoginAuthPasswordUpdated],
   );
 
   const signOut = useCallback(async () => {
+    const uid = auth.currentUser?.uid;
+    if (uid) writeAuthPasswordDoneFlag(uid, false);
     preservedDeletedErrorRef.current = null;
     await firebaseSignOut(auth);
+    setFirstLoginAuthPasswordUpdated(false);
     setMe(null);
     setMeError(null);
     setActiveWorkspaceId(null);
@@ -178,6 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseUser,
         me,
         meError,
+        firstLoginAuthPasswordUpdated,
         activeWorkspace,
         setActiveWorkspaceId,
         refreshMe,

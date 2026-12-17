@@ -52,7 +52,7 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(usersBlock).toContain('incoming().disabled == existing().disabled');
     expect(usersBlock).toContain("affectedKeys().hasOnly(['name', 'department', 'semester', 'phone', 'updatedAt'])");
     expect(usersBlock).toContain("userDoc().role != 'admin'");
-    expect(usersBlock).toContain('existing().mustChangePassword == true');
+    expect(usersBlock).toContain('!hasCompletedPasswordSetup()');
     expect(usersBlock).toContain('incoming().mustChangePassword == false');
     expect(usersBlock).toContain('incoming().firstLoginCompleted == true');
     expect(usersBlock).toContain("incoming().accountStatus == 'ACTIVE'");
@@ -191,5 +191,14 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
 
     const attBlock = getMatchBlock('attendance');
     expect(attBlock).toContain('hasStringClubId(');
+  });
+
+  it('allows nullable instructions in isValidEvent and allows Admin finalization of coordinator-approved club events without bypassing pending_faculty anti-self-approval', () => {
+    expect(rulesContent).toContain(
+      "(!('instructions' in d) || d.instructions == null || (d.instructions is string && d.instructions.size() <= 2000))",
+    );
+    const eventsBlock = getMatchBlock('events');
+    expect(eventsBlock).toContain('existing().createdBy != request.auth.uid');
+    expect(eventsBlock).toContain("(isAdmin() && existing().type == 'club' && existing().status == 'pending_admin')");
   });
 });

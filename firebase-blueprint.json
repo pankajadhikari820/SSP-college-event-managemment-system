@@ -420,6 +420,19 @@
         "deletedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["uid", "email", "name", "role", "deletedAt", "deletedBy"]
+    },
+    "ClubGraphEdge": {
+      "title": "ClubGraphEdge",
+      "description": "Weighted co-participation edge between two clubs for GraphBFS club recommendations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 256 },
+        "clubA": { "type": "string", "maxLength": 128 },
+        "clubB": { "type": "string", "maxLength": 128 },
+        "weight": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "clubA", "clubB", "weight", "updatedAt"]
     }
   },
   "firestore": {
@@ -526,6 +539,10 @@
     "/gallery/{photoId}": {
       "schema": { "$ref": "#/entities/GalleryPhoto" },
       "description": "Event photo gallery items."
+    },
+    "/clubGraphEdges/{edgeId}": {
+      "schema": { "$ref": "#/entities/ClubGraphEdge" },
+      "description": "PII-free co-participation graph edges between clubs."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/PolicySettings" },

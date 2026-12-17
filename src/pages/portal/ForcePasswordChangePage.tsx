@@ -10,7 +10,7 @@ import { DEFAULT_INITIAL_PASSWORD, formatFirebaseAuthError } from '../../lib/fir
 
 export function ForcePasswordChangePage() {
   const navigate = useNavigate();
-  const { me, changeFirstLoginPassword, signOut } = useAuth();
+  const { me, firstLoginAuthPasswordUpdated, changeFirstLoginPassword, signOut } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [needsReauth, setNeedsReauth] = useState(false);
@@ -28,22 +28,27 @@ export function ForcePasswordChangePage() {
     setError(null);
 
     const trimmed = newPassword.trim();
-    if (trimmed.length < 8) {
-      setError('New password must be at least 8 characters long.');
-      return;
-    }
-    if (trimmed === DEFAULT_INITIAL_PASSWORD) {
-      setError(`New password cannot be "${DEFAULT_INITIAL_PASSWORD}". Choose a personal password.`);
-      return;
-    }
-    if (trimmed !== confirmPassword.trim()) {
-      setError('New password and confirmation do not match.');
-      return;
+    if (!firstLoginAuthPasswordUpdated) {
+      if (trimmed.length < 8) {
+        setError('New password must be at least 8 characters long.');
+        return;
+      }
+      if (trimmed === DEFAULT_INITIAL_PASSWORD) {
+        setError(`New password cannot be "${DEFAULT_INITIAL_PASSWORD}". Choose a personal password.`);
+        return;
+      }
+      if (trimmed !== confirmPassword.trim()) {
+        setError('New password and confirmation do not match.');
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      await changeFirstLoginPassword(trimmed, needsReauth ? currentPassword : DEFAULT_INITIAL_PASSWORD);
+      await changeFirstLoginPassword(
+        trimmed,
+        needsReauth ? currentPassword : DEFAULT_INITIAL_PASSWORD,
+      );
       toast.success('Password saved! Sign in with your new password to access your dashboard.');
       navigate('/login?setup=complete', { replace: true });
     } catch (err) {
@@ -68,7 +73,9 @@ export function ForcePasswordChangePage() {
               <ShieldCheck className="w-4 h-4 text-[#D4A017] shrink-0" />
               First-Login Security Check
             </div>
-            <h1 className="text-xl font-bold text-[#241F5D] mt-0.5">Set New Password</h1>
+            <h1 className="text-xl font-bold text-[#241F5D] mt-0.5">
+              {firstLoginAuthPasswordUpdated ? 'Complete Account Activation' : 'Set New Password'}
+            </h1>
           </div>
         </div>
 
@@ -77,9 +84,9 @@ export function ForcePasswordChangePage() {
             Signed in as {me.profile.name} ({me.profile.email})
           </p>
           <p className="text-[#52525B] leading-relaxed">
-            Your account was provisioned with the temporary password. Choose a personal password
-            (minimum 8 characters, not &ldquo;{DEFAULT_INITIAL_PASSWORD}&rdquo;) before accessing any
-            campus portal features.
+            {firstLoginAuthPasswordUpdated
+              ? 'Your new login password has already been saved in Firebase Authentication. Click below to finish activating your campus profile.'
+              : `Your account was provisioned with the temporary password. Choose a personal password (minimum 8 characters, not "${DEFAULT_INITIAL_PASSWORD}") before accessing any campus portal features.`}
           </p>
         </div>
 
@@ -93,58 +100,66 @@ export function ForcePasswordChangePage() {
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          {needsReauth && (
-            <div>
-              <FieldLabel htmlFor="current-password" required>
-                Current Password
-              </FieldLabel>
-              <Input
-                id="current-password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter your current password"
-              />
-            </div>
+          {!firstLoginAuthPasswordUpdated && (
+            <>
+              {needsReauth && (
+                <div>
+                  <FieldLabel htmlFor="current-password" required>
+                    Current Password
+                  </FieldLabel>
+                  <Input
+                    id="current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter your current password"
+                  />
+                </div>
+              )}
+
+              <div>
+                <FieldLabel htmlFor="new-password" required>
+                  New Password
+                </FieldLabel>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimum 8 characters"
+                />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="confirm-password" required>
+                  Confirm New Password
+                </FieldLabel>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                />
+              </div>
+            </>
           )}
-
-          <div>
-            <FieldLabel htmlFor="new-password" required>
-              New Password
-            </FieldLabel>
-            <Input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-            />
-          </div>
-
-          <div>
-            <FieldLabel htmlFor="confirm-password" required>
-              Confirm New Password
-            </FieldLabel>
-            <Input
-              id="confirm-password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter your new password"
-            />
-          </div>
 
           <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             <KeyRound className="w-4 h-4 shrink-0" />
-            {submitting ? 'Saving Password...' : 'Save Password'}
+            {submitting
+              ? 'Activating Account...'
+              : firstLoginAuthPasswordUpdated
+                ? 'Complete Account Activation'
+                : 'Save Password'}
           </Button>
         </form>
 

@@ -212,6 +212,17 @@ export function EventsPage() {
   const activeEvent = deepEventQuery.data?.event ?? selectedEvent;
   const myRegistration = deepEventQuery.data?.myRegistration ?? null;
 
+  useEffect(() => {
+    setRegAnswers({});
+    setTeamName('');
+    setTeamMembers([]);
+    setSelectedCertUids([]);
+    setFbComment('');
+    setGalleryIndex(0);
+    setReviewNoteInput('');
+    setCancelRegConfirm(false);
+  }, [activeEvent?.id]);
+
   const isFacultyCoordForSelected = useMemo(() => {
     if (!activeEvent?.clubId || role !== 'teacher') return false;
     const club = (clubsQuery.data?.clubs ?? []).find((c) => c.id === activeEvent.clubId);
@@ -336,7 +347,7 @@ export function EventsPage() {
     setEvCategory(ev.category);
     setEvDescription(ev.description);
     setEvEligibility(ev.eligibility);
-    setEvInstructions(ev.instructions);
+    setEvInstructions(ev.instructions ?? '');
     setEvVisibility(ev.visibility);
     setEvCapacity(ev.capacity);
     setEvMode(ev.participationMode);
@@ -825,7 +836,7 @@ export function EventsPage() {
                 </div>
 
                 {canManageSelected &&
-                  !['completed', 'cancelled'].includes(activeEvent.status) && (
+                  !['completed', 'cancelled', 'rejected'].includes(activeEvent.status) && (
                     <Button size="sm" variant="outline" onClick={() => openEditModal(activeEvent)}>
                       Edit Details
                     </Button>
@@ -879,7 +890,9 @@ export function EventsPage() {
                   {role === 'admin' &&
                     (activeEvent.status === 'pending_admin' ||
                       activeEvent.status === 'pending_faculty') &&
-                    activeEvent.createdBy !== myUid && (
+                    (activeEvent.createdBy !== myUid ||
+                      (activeEvent.type === 'club' &&
+                        activeEvent.status === 'pending_admin')) && (
                       <Button
                         size="sm"
                         disabled={transitionMutation.isPending}
@@ -897,7 +910,10 @@ export function EventsPage() {
 
                   {(isFacultyCoordForSelected || role === 'admin') &&
                     ['pending_faculty', 'pending_admin'].includes(activeEvent.status) &&
-                    activeEvent.createdBy !== myUid && (
+                    (activeEvent.createdBy !== myUid ||
+                      (role === 'admin' &&
+                        activeEvent.type === 'club' &&
+                        activeEvent.status === 'pending_admin')) && (
                       <>
                         <Input
                           value={reviewNoteInput}
@@ -937,7 +953,12 @@ export function EventsPage() {
                     )}
 
                   {['pending_faculty', 'pending_admin'].includes(activeEvent.status) &&
-                    activeEvent.createdBy === myUid && (
+                    activeEvent.createdBy === myUid &&
+                    !(
+                      role === 'admin' &&
+                      activeEvent.type === 'club' &&
+                      activeEvent.status === 'pending_admin'
+                    ) && (
                       <span className="text-xs text-[#71717A] italic">
                         You proposed this event; another authorized reviewer must approve it.
                       </span>
@@ -1131,140 +1152,171 @@ export function EventsPage() {
                         </Button>
                       </div>
                     ) : activeEvent.status === 'published' ? (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E7E5EC]">
-                          <div>
-                            <span className="text-[#71717A]">Student Name (Prefilled)</span>
-                            <p className="font-semibold text-[#18181B] mt-0.5">{me?.profile.name}</p>
-                          </div>
-                          <div>
-                            <span className="text-[#71717A]">Student ID &amp; Dept</span>
-                            <p className="font-semibold text-[#18181B] font-mono break-all mt-0.5">
-                              {me?.profile.studentId || '—'} · {me?.profile.department || 'SSP'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {activeEvent.participationMode === 'team' && (
-                          <div className="space-y-3 border border-[#E7E5EC] rounded-xl p-3.5 bg-[#FAF8F5]/60">
-                            <div>
-                              <FieldLabel required>Team Name</FieldLabel>
-                              <Input
-                                value={teamName}
-                                onChange={(e) => setTeamName(e.target.value)}
-                                placeholder="Binary Falcons"
-                              />
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-medium text-[#27272A]">
-                                Additional Team Members (Leader + {teamMembers.length} ={' '}
-                                {1 + teamMembers.length}; allowed {activeEvent.minTeamSize}–
-                                {activeEvent.maxTeamSize})
+                      (() => {
+                        const nowIso = new Date().toISOString();
+                        if (nowIso < activeEvent.registrationOpenAt) {
+                          return (
+                            <p className="text-xs text-[#71717A]">
+                              Registration opens on{' '}
+                              <span className="font-medium text-[#18181B]">
+                                {formatISTDateTime(activeEvent.registrationOpenAt)}
                               </span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={1 + teamMembers.length >= activeEvent.maxTeamSize}
-                                onClick={() =>
-                                  setTeamMembers([
-                                    ...teamMembers,
-                                    { name: '', studentId: '', email: '' },
-                                  ])
-                                }
-                              >
-                                <Plus className="w-4 h-4 shrink-0" />
-                                Add Member
-                              </Button>
+                              .
+                            </p>
+                          );
+                        }
+                        if (nowIso > activeEvent.registrationCloseAt) {
+                          return (
+                            <p className="text-xs text-[#71717A]">
+                              Registration closed on{' '}
+                              <span className="font-medium text-[#18181B]">
+                                {formatISTDateTime(activeEvent.registrationCloseAt)}
+                              </span>
+                              .
+                            </p>
+                          );
+                        }
+                        return (
+                          <div className="space-y-4">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E7E5EC]">
+                              <div>
+                                <span className="text-[#71717A]">Student Name (Prefilled)</span>
+                                <p className="font-semibold text-[#18181B] mt-0.5">{me?.profile.name}</p>
+                              </div>
+                              <div>
+                                <span className="text-[#71717A]">Student ID &amp; Dept</span>
+                                <p className="font-semibold text-[#18181B] font-mono break-all mt-0.5">
+                                  {me?.profile.studentId || '—'} · {me?.profile.department || 'SSP'}
+                                </p>
+                              </div>
                             </div>
-                            {teamMembers.map((tm, idx) => (
-                              <div key={idx} className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-                                <Input
-                                  placeholder="Member full name"
-                                  value={tm.name}
-                                  onChange={(e) => {
-                                    const copy = [...teamMembers];
-                                    copy[idx].name = e.target.value;
-                                    setTeamMembers(copy);
-                                  }}
-                                />
-                                <Input
-                                  placeholder="Student ID"
-                                  value={tm.studentId}
-                                  onChange={(e) => {
-                                    const copy = [...teamMembers];
-                                    copy[idx].studentId = e.target.value;
-                                    setTeamMembers(copy);
-                                  }}
-                                />
-                                <div className="flex gap-1.5">
+
+                            {activeEvent.participationMode === 'team' && (
+                              <div className="space-y-3 border border-[#E7E5EC] rounded-xl p-3.5 bg-[#FAF8F5]/60">
+                                <div>
+                                  <FieldLabel required>Team Name</FieldLabel>
                                   <Input
-                                    placeholder="Email"
-                                    value={tm.email}
-                                    onChange={(e) => {
-                                      const copy = [...teamMembers];
-                                      copy[idx].email = e.target.value;
-                                      setTeamMembers(copy);
-                                    }}
+                                    value={teamName}
+                                    onChange={(e) => setTeamName(e.target.value)}
+                                    placeholder="Binary Falcons"
                                   />
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-[#27272A]">
+                                    Additional Team Members (Leader + {teamMembers.length} ={' '}
+                                    {1 + teamMembers.length}; allowed {activeEvent.minTeamSize}–
+                                    {activeEvent.maxTeamSize})
+                                  </span>
                                   <Button
                                     size="sm"
-                                    variant="ghost"
-                                    aria-label="Remove team member"
-                                    title="Remove team member"
+                                    variant="outline"
+                                    disabled={1 + teamMembers.length >= activeEvent.maxTeamSize}
                                     onClick={() =>
-                                      setTeamMembers(teamMembers.filter((_, i) => i !== idx))
+                                      setTeamMembers([
+                                        ...teamMembers,
+                                        { name: '', studentId: '', email: '' },
+                                      ])
                                     }
                                   >
-                                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                                    <Plus className="w-4 h-4 shrink-0" />
+                                    Add Member
                                   </Button>
                                 </div>
+                                {teamMembers.map((tm, idx) => (
+                                  <div key={idx} className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+                                    <Input
+                                      placeholder="Member full name"
+                                      value={tm.name}
+                                      onChange={(e) => {
+                                        const copy = [...teamMembers];
+                                        copy[idx].name = e.target.value;
+                                        setTeamMembers(copy);
+                                      }}
+                                    />
+                                    <Input
+                                      placeholder="Student ID"
+                                      value={tm.studentId}
+                                      onChange={(e) => {
+                                        const copy = [...teamMembers];
+                                        copy[idx].studentId = e.target.value;
+                                        setTeamMembers(copy);
+                                      }}
+                                    />
+                                    <div className="flex gap-1.5">
+                                      <Input
+                                        placeholder="Email"
+                                        value={tm.email}
+                                        onChange={(e) => {
+                                          const copy = [...teamMembers];
+                                          copy[idx].email = e.target.value;
+                                          setTeamMembers(copy);
+                                        }}
+                                      />
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label="Remove team member"
+                                        title="Remove team member"
+                                        onClick={() =>
+                                          setTeamMembers(teamMembers.filter((_, i) => i !== idx))
+                                        }
+                                      >
+                                        <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {activeEvent.customQuestions.map((q) => (
+                              <div key={q.id}>
+                                <FieldLabel required={q.required}>{q.label}</FieldLabel>
+                                {q.type === 'select' && q.options && q.options.length > 0 ? (
+                                  <SelectInput
+                                    value={regAnswers[q.id] ?? ''}
+                                    onChange={(e) =>
+                                      setRegAnswers({ ...regAnswers, [q.id]: e.target.value })
+                                    }
+                                  >
+                                    <option value="">Select an option...</option>
+                                    {q.options.map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt}
+                                      </option>
+                                    ))}
+                                  </SelectInput>
+                                ) : (
+                                  <Input
+                                    value={regAnswers[q.id] ?? ''}
+                                    onChange={(e) =>
+                                      setRegAnswers({ ...regAnswers, [q.id]: e.target.value })
+                                    }
+                                  />
+                                )}
                               </div>
                             ))}
-                          </div>
-                        )}
 
-                        {activeEvent.customQuestions.map((q) => (
-                          <div key={q.id}>
-                            <FieldLabel required={q.required}>{q.label}</FieldLabel>
-                            {q.type === 'select' && q.options && q.options.length > 0 ? (
-                              <SelectInput
-                                value={regAnswers[q.id] ?? ''}
-                                onChange={(e) =>
-                                  setRegAnswers({ ...regAnswers, [q.id]: e.target.value })
-                                }
-                              >
-                                <option value="">Select an option...</option>
-                                {q.options.map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    {opt}
-                                  </option>
-                                ))}
-                              </SelectInput>
-                            ) : (
-                              <Input
-                                value={regAnswers[q.id] ?? ''}
-                                onChange={(e) =>
-                                  setRegAnswers({ ...regAnswers, [q.id]: e.target.value })
-                                }
-                              />
-                            )}
+                            <Button
+                              disabled={registerMutation.isPending}
+                              onClick={() => registerMutation.mutate()}
+                            >
+                              {registerMutation.isPending
+                                ? 'Submitting...'
+                                : activeEvent.registeredCount >= activeEvent.capacity
+                                  ? 'Join Waitlist'
+                                  : 'Confirm Registration'}
+                            </Button>
                           </div>
-                        ))}
-
-                        <Button
-                          disabled={registerMutation.isPending}
-                          onClick={() => registerMutation.mutate()}
-                        >
-                          {registerMutation.isPending
-                            ? 'Submitting...'
-                            : activeEvent.registeredCount >= activeEvent.capacity
-                              ? 'Join Waitlist'
-                              : 'Confirm Registration'}
-                        </Button>
-                      </div>
+                        );
+                      })()
                     ) : (
                       <p className="text-xs text-[#71717A]">
-                        Registration is available when event status is Published.
+                        Registration is unavailable while event status is{' '}
+                        <span className="font-medium capitalize text-[#18181B]">
+                          {activeEvent.status.replace(/_/g, ' ')}
+                        </span>
+                        .
                       </p>
                     )}
                   </div>
@@ -1307,6 +1359,11 @@ export function EventsPage() {
 
                 {regsQuery.isLoading ? (
                   <LoadingRows count={3} />
+                ) : regsQuery.isError ? (
+                  <ErrorBanner
+                    message={regsQuery.error.message}
+                    onRetry={() => void regsQuery.refetch()}
+                  />
                 ) : regsQuery.data && regsQuery.data.registrations.length > 0 ? (
                   <>
                     <div className="hidden md:block overflow-x-auto border border-[#E7E5EC] rounded-xl">

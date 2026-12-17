@@ -361,9 +361,14 @@ export async function handlePhase2Routes(
 
   // My Registrations
   if (method === 'GET' && segments.length === 1 && segments[0] === 'my-registrations') {
-    const snap = await getDocs(
-      query(collection(db, 'registrations'), where('uid', '==', actor.uid), limit(100)),
-    );
+    let snap;
+    try {
+      snap = await getDocs(
+        query(collection(db, 'registrations'), where('uid', '==', actor.uid), limit(100)),
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'registrations');
+    }
     const registrations = snap.docs
       .map((d) => normalizeTimestamps(d.data() as EventRegistration))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -538,13 +543,50 @@ export async function handlePhase2Routes(
 
     if (method === 'PATCH' && segments.length === 2) {
       if (!canManageEvent) throw new ServiceError('Not authorized to edit this event.', 403);
-      if (event.status === 'cancelled' || event.status === 'completed') {
+      if (event.status === 'cancelled' || event.status === 'completed' || event.status === 'rejected') {
         throw new ServiceError(`Cannot edit a ${event.status} event.`, 400);
       }
       const parsed = createEventSchema.partial().safeParse(body);
       if (!parsed.success) {
         throw new ServiceError(parsed.error.issues[0]?.message ?? 'Invalid update payload', 400);
       }
+      if (parsed.data.type !== undefined && parsed.data.type !== event.type) {
+        throw new ServiceError('Event type cannot be changed after creation.', 400);
+      }
+      if (
+        parsed.data.clubId !== undefined &&
+        (parsed.data.clubId ?? null) !== (event.clubId ?? null)
+      ) {
+        throw new ServiceError('Host club cannot be changed after creation.', 400);
+      }
+
+      const nextStartAt = parsed.data.startAt ?? event.startAt;
+      const nextEndAt = parsed.data.endAt ?? event.endAt;
+      const nextRegOpenAt = parsed.data.registrationOpenAt ?? event.registrationOpenAt;
+      const nextRegCloseAt = parsed.data.registrationCloseAt ?? event.registrationCloseAt;
+      const nextCapacity = parsed.data.capacity ?? event.capacity;
+      const nextMode = parsed.data.participationMode ?? event.participationMode;
+      const nextMinTeam =
+        nextMode === 'team' ? (parsed.data.minTeamSize ?? event.minTeamSize) : 1;
+      const nextMaxTeam =
+        nextMode === 'team' ? (parsed.data.maxTeamSize ?? event.maxTeamSize) : 1;
+
+      if (nextEndAt <= nextStartAt) {
+        throw new ServiceError('Event end time must be after start time.', 400);
+      }
+      if (nextRegCloseAt <= nextRegOpenAt) {
+        throw new ServiceError('Registration close time must be after open time.', 400);
+      }
+      if (nextCapacity < event.registeredCount) {
+        throw new ServiceError(
+          `Capacity (${nextCapacity}) cannot be lower than current registered count (${event.registeredCount}).`,
+          400,
+        );
+      }
+      if (nextMode === 'team' && nextMaxTeam < nextMinTeam) {
+        throw new ServiceError('Max team size cannot be smaller than min team size.', 400);
+      }
+
       const venueChanged =
         parsed.data.venue &&
         (parsed.data.venue.name !== event.venue.name ||
@@ -553,12 +595,23 @@ export async function handlePhase2Routes(
 
       const updates: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(parsed.data)) {
-        if (v !== undefined) updates[k] = v;
+        if (v !== undefined && k !== 'type' && k !== 'clubId') {
+          updates[k] = v;
+        }
       }
-      await updateDoc(eventRef, {
-        ...updates,
-        updatedAt: serverTimestamp(),
-      });
+      if (parsed.data.participationMode !== undefined) {
+        updates.minTeamSize = nextMinTeam;
+        updates.maxTeamSize = nextMaxTeam;
+      }
+
+      try {
+        await updateDoc(eventRef, {
+          ...updates,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+      }
 
       if (venueChanged && ['published', 'ongoing'].includes(event.status)) {
         const regQ = event.clubId
@@ -574,7 +627,18 @@ export async function handlePhase2Routes(
               where('status', '==', 'registered'),
               limit(300),
             );
-        const regsSnap = await getDocs(regQ);
+        let regsSnap;
+        try {
+          regsSnap = await getDocs(regQ);
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.LIST,
+            event.clubId
+              ? `registrations (clubId=${event.clubId}, eventId=${eventId})`
+              : `registrations (eventId=${eventId})`,
+          );
+        }
         await Promise.all(
           regsSnap.docs
             .map((d) => d.data() as EventRegistration)
@@ -644,11 +708,13 @@ export async function handlePhase2Routes(
         if (actor.profile.role !== 'admin') {
           throw new ServiceError('Only Admin can perform final event approval.', 403);
         }
-        if (event.createdBy === actor.uid) {
-          throw new ServiceError('Nobody can approve their own event proposal.', 403);
-        }
         if (event.status !== 'pending_admin' && event.status !== 'pending_faculty') {
           throw new ServiceError('Event is not in a pending approval state.', 400);
+        }
+        const canFinalizeClubProposal =
+          event.type === 'club' && event.status === 'pending_admin';
+        if (event.createdBy === actor.uid && !canFinalizeClubProposal) {
+          throw new ServiceError('Nobody can approve their own event proposal.', 403);
         }
         nextStatus = 'published';
         await createNotification(
@@ -662,7 +728,14 @@ export async function handlePhase2Routes(
         if (!isCoord && actor.profile.role !== 'admin') {
           throw new ServiceError('Only Faculty Coordinator or Admin can review proposals.', 403);
         }
-        if (event.createdBy === actor.uid) {
+        if (event.status !== 'pending_faculty' && event.status !== 'pending_admin') {
+          throw new ServiceError('Event is not awaiting approval.', 400);
+        }
+        const canAdminReviewVerifiedClubProposal =
+          actor.profile.role === 'admin' &&
+          event.type === 'club' &&
+          event.status === 'pending_admin';
+        if (event.createdBy === actor.uid && !canAdminReviewVerifiedClubProposal) {
           throw new ServiceError('Cannot review your own proposal.', 403);
         }
         nextStatus = action === 'request_changes' ? 'changes_requested' : 'rejected';
@@ -687,7 +760,7 @@ export async function handlePhase2Routes(
         nextStatus = 'completed';
       } else if (action === 'cancel') {
         if (!canManageEvent) throw new ServiceError('Not authorized to cancel this event.', 403);
-        if (event.status === 'completed' || event.status === 'cancelled') {
+        if (event.status === 'completed' || event.status === 'cancelled' || event.status === 'rejected') {
           throw new ServiceError(`Event is already ${event.status}.`, 400);
         }
         nextStatus = 'cancelled';
@@ -770,7 +843,18 @@ export async function handlePhase2Routes(
             limit(500),
           )
         : query(collection(db, 'registrations'), where('eventId', '==', eventId), limit(500));
-      const snap = await getDocs(regQ);
+      let snap;
+      try {
+        snap = await getDocs(regQ);
+      } catch (err) {
+        handleFirestoreError(
+          err,
+          OperationType.LIST,
+          event.clubId
+            ? `registrations (clubId=${event.clubId}, eventId=${eventId})`
+            : `registrations (eventId=${eventId})`,
+        );
+      }
       let regs = snap.docs.map((d) => normalizeTimestamps(d.data() as EventRegistration));
 
       // Fallback enrichment for Admin/Teacher via CustomHashMap over directoryProfiles
@@ -984,14 +1068,19 @@ export async function handlePhase2Routes(
       const myWaitRef = doc(db, 'eventWaitlist', regId);
 
       // Query PII-free eventWaitlist queue & order via FIFOQueue (src/dsa/Queue.ts)
-      const waitSnap = await getDocs(
-        query(
-          collection(db, 'eventWaitlist'),
-          where('eventId', '==', eventId),
-          where('status', '==', 'waiting'),
-          limit(200),
-        ),
-      );
+      let waitSnap;
+      try {
+        waitSnap = await getDocs(
+          query(
+            collection(db, 'eventWaitlist'),
+            where('eventId', '==', eventId),
+            where('status', '==', 'waiting'),
+            limit(200),
+          ),
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, 'eventWaitlist');
+      }
       const waitlistedSorted = waitSnap.docs
         .map((d) => normalizeTimestamps(d.data() as { id: string; eventId: string; uid: string; createdAt: string }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
