@@ -60,10 +60,13 @@ export function resolveRuntimeFirebaseAlignment() {
     process.env.FIREBASE_PROJECT_ID ||
     frontendProjectId
   ).trim();
+  const rawServerDbId = (process.env.FIREBASE_DATABASE_ID || '').trim();
   const serverDatabaseId =
-    isBundledAppletProject && !process.env.FIREBASE_PROJECT_ID
-      ? frontendDatabaseId
-      : (process.env.FIREBASE_DATABASE_ID || frontendDatabaseId).trim();
+    isBundledAppletProject && serverProjectId === bundledProjectId
+      ? rawServerDbId && rawServerDbId !== '(default)'
+        ? rawServerDbId
+        : frontendDatabaseId
+      : rawServerDbId || frontendDatabaseId;
 
   const mismatchReasons: string[] = [];
   if (serverProjectId !== frontendProjectId) {

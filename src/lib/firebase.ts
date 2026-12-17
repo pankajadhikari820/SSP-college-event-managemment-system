@@ -20,31 +20,33 @@ import appletConfig from '../../firebase-applet-config.json';
 
 export const DEFAULT_INITIAL_PASSWORD = 'admin123';
 
-const effectiveProjectId =
-  import.meta.env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId;
-const isBundledAppletProject = effectiveProjectId === appletConfig.projectId;
+const bundledProjectId = appletConfig.projectId.trim();
+const envProjectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+const envDatabaseId = (import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || '').trim();
+const effectiveProjectId = envProjectId || bundledProjectId;
+const isBundledAppletProject = effectiveProjectId === bundledProjectId;
 
 export const firebaseConfig = isBundledAppletProject
   ? {
       apiKey: appletConfig.apiKey,
       authDomain: appletConfig.authDomain,
-      projectId: appletConfig.projectId,
+      projectId: bundledProjectId,
       appId: appletConfig.appId,
       storageBucket: appletConfig.storageBucket,
       messagingSenderId: appletConfig.messagingSenderId,
     }
   : {
-      apiKey: import.meta.env.VITE_FIREBASE_API_KEY || appletConfig.apiKey,
-      authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain,
+      apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim() || appletConfig.apiKey,
+      authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim() || appletConfig.authDomain,
       projectId: effectiveProjectId,
-      appId: import.meta.env.VITE_FIREBASE_APP_ID || appletConfig.appId,
+      appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim() || appletConfig.appId,
       storageBucket: appletConfig.storageBucket,
       messagingSenderId: appletConfig.messagingSenderId,
     };
 
 export const databaseId = isBundledAppletProject
-  ? appletConfig.firestoreDatabaseId
-  : import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || '(default)';
+  ? appletConfig.firestoreDatabaseId.trim()
+  : envDatabaseId || '(default)';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);

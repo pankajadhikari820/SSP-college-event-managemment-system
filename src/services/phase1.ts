@@ -1802,7 +1802,12 @@ export async function handlePhase1Routes(
         throw new ServiceError(parsed.error.issues[0]?.message ?? 'Invalid join request', 400);
       }
 
-      const lookupSnap = await getDoc(doc(db, 'joinCodeLookup', parsed.data.joinCode));
+      let lookupSnap;
+      try {
+        lookupSnap = await getDoc(doc(db, 'joinCodeLookup', parsed.data.joinCode));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, `joinCodeLookup/${parsed.data.joinCode}`);
+      }
       if (!lookupSnap.exists()) {
         recordJoinCodeFailure(actor.uid);
         throw new ServiceError('Join code does not match or has been revoked.', 400);
@@ -1819,71 +1824,83 @@ export async function handlePhase1Routes(
       const nowIso = new Date().toISOString();
       const studentSnap = buildStudentSnapshot(actor.profile);
 
-      const createdMembership = await runTransaction(db, async (tx) => {
-        const existingSnap = await tx.get(membershipRef);
-        if (existingSnap.exists()) {
-          const existing = normalizeTimestamps(existingSnap.data() as ClubMembership);
-          if (existing.status === 'approved') {
-            throw new ServiceError('You are already an approved member of this club.', 409);
+      let createdMembership: ClubMembership;
+      try {
+        createdMembership = await runTransaction(db, async (tx) => {
+          const existingSnap = await tx.get(membershipRef);
+          if (existingSnap.exists()) {
+            const existing = normalizeTimestamps(existingSnap.data() as ClubMembership);
+            if (existing.status === 'approved') {
+              throw new ServiceError('You are already an approved member of this club.', 409);
+            }
+            if (existing.status === 'pending') {
+              throw new ServiceError('You already have a pending join request for this club.', 409);
+            }
+            if (existing.status === 'suspended') {
+              throw new ServiceError('Suspended members cannot re-apply.', 403);
+            }
+            tx.update(membershipRef, {
+              status: 'pending',
+              joinNote: parsed.data.joinNote || null,
+              reviewNote: null,
+              joinCode: parsed.data.joinCode,
+              student: studentSnap,
+              updatedAt: serverTimestamp(),
+            });
+            return {
+              ...existing,
+              status: 'pending' as const,
+              joinNote: parsed.data.joinNote || null,
+              reviewNote: null,
+              student: studentSnap,
+              updatedAt: nowIso,
+            };
           }
-          if (existing.status === 'pending') {
-            throw new ServiceError('You already have a pending join request for this club.', 409);
-          }
-          if (existing.status === 'suspended') {
-            throw new ServiceError('Suspended members cannot re-apply.', 403);
-          }
-          tx.update(membershipRef, {
+
+          const fresh: ClubMembership = {
+            id: membershipId,
+            clubId,
+            clubName: club.name,
+            uid: actor.uid,
             status: 'pending',
             joinNote: parsed.data.joinNote || null,
             reviewNote: null,
-            joinCode: parsed.data.joinCode,
+            positionId: null,
+            positionTitle: null,
+            permissions: [],
+            joinedAt: null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            createdBy: actor.uid,
             student: studentSnap,
+          };
+          tx.set(membershipRef, {
+            ...fresh,
+            joinCode: parsed.data.joinCode,
+            createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          return {
-            ...existing,
-            status: 'pending' as const,
-            joinNote: parsed.data.joinNote || null,
-            reviewNote: null,
-            student: studentSnap,
-            updatedAt: nowIso,
-          };
-        }
-
-        const fresh: ClubMembership = {
-          id: membershipId,
-          clubId,
-          clubName: club.name,
-          uid: actor.uid,
-          status: 'pending',
-          joinNote: parsed.data.joinNote || null,
-          reviewNote: null,
-          positionId: null,
-          positionTitle: null,
-          permissions: [],
-          joinedAt: null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-          createdBy: actor.uid,
-          student: studentSnap,
-        };
-        tx.set(membershipRef, {
-          ...fresh,
-          joinCode: parsed.data.joinCode,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          return fresh;
         });
-        return fresh;
-      });
+      } catch (err) {
+        if (err instanceof ServiceError) throw err;
+        const raw = err instanceof Error ? err.message : '';
+        if (raw.startsWith('{') && raw.includes('"operationType"')) throw err;
+        handleFirestoreError(err, OperationType.WRITE, `memberships/${membershipId}`);
+      }
 
       if (club.facultyCoordinatorUid) {
-        await createNotification(
-          actor.uid,
-          club.facultyCoordinatorUid,
-          'New Club Join Request',
-          `${actor.profile.name} requested to join ${club.name}.`,
-          `/portal/clubs/${clubId}`,
-        );
+        try {
+          await createNotification(
+            actor.uid,
+            club.facultyCoordinatorUid,
+            'New Club Join Request',
+            `${actor.profile.name} requested to join ${club.name}.`,
+            `/portal/clubs/${clubId}`,
+          );
+        } catch (notifErr) {
+          console.warn('Non-fatal join request notification error:', notifErr);
+        }
       }
 
       return { membership: createdMembership };
@@ -1992,65 +2009,104 @@ export async function handlePhase1Routes(
           throw new ServiceError(parsed.error.issues[0]?.message ?? 'Invalid membership status', 400);
         }
 
-        const membershipRef = doc(db, 'memberships', `${clubId}_${targetUid}`);
+        const membershipId = `${clubId}_${targetUid}`;
+        const membershipRef = doc(db, 'memberships', membershipId);
         const nowIso = new Date().toISOString();
-        const updatedMembership = await runTransaction(db, async (tx) => {
-          const [mSnap, cSnap] = await Promise.all([tx.get(membershipRef), tx.get(clubRef)]);
-          if (!mSnap.exists() || !cSnap.exists()) {
-            throw new ServiceError('Membership record not found.', 404);
-          }
-          const current = normalizeTimestamps(mSnap.data() as ClubMembership);
-          const currentClub = normalizeTimestamps(cSnap.data() as Club);
-          const nextStatus = parsed.data.status;
-          const wasApproved = current.status === 'approved';
-          const willBeApproved = nextStatus === 'approved';
-
-          let nextMemberCount = currentClub.memberCount;
-          if (!wasApproved && willBeApproved) {
-            if (currentClub.memberCount >= currentClub.capacity) {
-              throw new ServiceError('Club has reached maximum member capacity.', 409);
+        let updatedMembership: ClubMembership;
+        try {
+          updatedMembership = await runTransaction(db, async (tx) => {
+            const [mSnap, cSnap] = await Promise.all([tx.get(membershipRef), tx.get(clubRef)]);
+            if (!mSnap.exists() || !cSnap.exists()) {
+              throw new ServiceError('Membership record not found.', 404);
             }
-            nextMemberCount += 1;
-          } else if (wasApproved && !willBeApproved) {
-            nextMemberCount = Math.max(0, nextMemberCount - 1);
-          }
+            const current = normalizeTimestamps(mSnap.data() as ClubMembership);
+            const currentClub = normalizeTimestamps(cSnap.data() as Club);
+            const nextStatus = parsed.data.status;
+            const wasApproved = current.status === 'approved';
+            const willBeApproved = nextStatus === 'approved';
 
-          tx.update(membershipRef, {
-            status: nextStatus,
-            reviewNote: parsed.data.reviewNote || null,
-            joinedAt: willBeApproved ? (current.joinedAt ?? nowIso) : current.joinedAt ?? null,
-            permissions: willBeApproved ? current.permissions : [],
-            positionId: willBeApproved ? current.positionId ?? null : null,
-            positionTitle: willBeApproved ? current.positionTitle ?? null : null,
-            updatedAt: serverTimestamp(),
+            const currentCount = Number(currentClub.memberCount) || 0;
+            let nextMemberCount = currentCount;
+            if (!wasApproved && willBeApproved) {
+              if (currentCount >= currentClub.capacity) {
+                throw new ServiceError('Club has reached maximum member capacity.', 409);
+              }
+              nextMemberCount += 1;
+            } else if (wasApproved && !willBeApproved) {
+              nextMemberCount = Math.max(0, nextMemberCount - 1);
+            }
+
+            const existingJoinedAt =
+              typeof current.joinedAt === 'string' && current.joinedAt.trim().length > 0
+                ? current.joinedAt
+                : null;
+            const nextJoinedAt = willBeApproved ? (existingJoinedAt ?? nowIso) : existingJoinedAt;
+            const nextPermissions = willBeApproved ? (current.permissions ?? []) : [];
+            const nextPositionId = willBeApproved ? current.positionId ?? null : null;
+            const nextPositionTitle = willBeApproved ? current.positionTitle ?? null : null;
+            const clearPresident =
+              wasApproved && !willBeApproved && currentClub.presidentUid === targetUid;
+
+            tx.update(membershipRef, {
+              status: nextStatus,
+              reviewNote: parsed.data.reviewNote || null,
+              joinedAt: nextJoinedAt,
+              permissions: nextPermissions,
+              positionId: nextPositionId,
+              positionTitle: nextPositionTitle,
+              updatedAt: serverTimestamp(),
+            });
+
+            if (nextMemberCount !== currentCount || clearPresident) {
+              const clubUpdates: Record<string, unknown> = {
+                updatedAt: serverTimestamp(),
+              };
+              if (nextMemberCount !== currentCount) {
+                clubUpdates.memberCount = nextMemberCount;
+              }
+              if (clearPresident) {
+                clubUpdates.presidentUid = null;
+                clubUpdates.presidentName = null;
+              }
+              tx.update(clubRef, clubUpdates);
+            }
+
+            return {
+              ...current,
+              status: nextStatus,
+              reviewNote: parsed.data.reviewNote || null,
+              joinedAt: nextJoinedAt,
+              permissions: nextPermissions,
+              positionId: nextPositionId,
+              positionTitle: nextPositionTitle,
+              updatedAt: nowIso,
+            };
           });
-          tx.update(clubRef, {
-            memberCount: nextMemberCount,
-            updatedAt: serverTimestamp(),
+        } catch (err) {
+          if (err instanceof ServiceError) throw err;
+          const raw = err instanceof Error ? err.message : '';
+          if (raw.startsWith('{') && raw.includes('"operationType"')) throw err;
+          handleFirestoreError(err, OperationType.WRITE, `memberships/${membershipId}, clubs/${clubId}`);
+        }
+
+        try {
+          await createNotification(
+            actor.uid,
+            targetUid,
+            `Membership ${parsed.data.status.replace('_', ' ')}`,
+            `Your membership status for ${club.name} is now ${parsed.data.status.replace('_', ' ')}.${parsed.data.reviewNote ? ` Note: ${parsed.data.reviewNote}` : ''}`,
+            `/portal/clubs/${clubId}`,
+          );
+        } catch (notifErr) {
+          console.warn('Non-fatal membership notification error:', notifErr);
+        }
+        try {
+          await writeAuditLog(actor.uid, 'update_membership', 'membership', membershipId, {
+            status: parsed.data.status,
           });
-
-          return {
-            ...current,
-            status: nextStatus,
-            reviewNote: parsed.data.reviewNote || null,
-            joinedAt: willBeApproved ? (current.joinedAt ?? nowIso) : current.joinedAt ?? null,
-            permissions: willBeApproved ? current.permissions : [],
-            positionId: willBeApproved ? current.positionId ?? null : null,
-            positionTitle: willBeApproved ? current.positionTitle ?? null : null,
-            updatedAt: nowIso,
-          };
-        });
-
-        await createNotification(
-          actor.uid,
-          targetUid,
-          `Membership ${parsed.data.status.replace('_', ' ')}`,
-          `Your membership status for ${club.name} is now ${parsed.data.status.replace('_', ' ')}.${parsed.data.reviewNote ? ` Note: ${parsed.data.reviewNote}` : ''}`,
-          `/portal/clubs/${clubId}`,
-        );
-        await writeAuditLog(actor.uid, 'update_membership', 'membership', `${clubId}_${targetUid}`, {
-          status: parsed.data.status,
-        });
+        } catch (auditErr) {
+          console.warn('Non-fatal membership audit log error:', auditErr);
+        }
 
         return { membership: updatedMembership };
       }
@@ -2192,26 +2248,46 @@ export async function handlePhase1Routes(
           permissions: position.permissions,
           updatedAt: serverTimestamp(),
         });
-        if (position.title.toLowerCase() === 'president') {
+        const isPresidentRole = position.title.trim().toLowerCase() === 'president';
+        if (isPresidentRole) {
           batch.update(clubRef, {
             presidentUid: parsed.data.uid,
             presidentName: memberName,
             updatedAt: serverTimestamp(),
           });
+        } else if (club.presidentUid === parsed.data.uid) {
+          batch.update(clubRef, {
+            presidentUid: null,
+            presidentName: null,
+            updatedAt: serverTimestamp(),
+          });
         }
-        await batch.commit();
 
-        await createNotification(
-          actor.uid,
-          parsed.data.uid,
-          'Club Position Assigned',
-          `You have been assigned the position "${position.title}" in ${club.name}.`,
-          `/portal/clubs/${clubId}`,
-        );
-        await writeAuditLog(actor.uid, 'assign_position', 'membership', `${clubId}_${parsed.data.uid}`, {
-          positionId: position.id,
-          positionTitle: position.title,
-        });
+        try {
+          await batch.commit();
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, `memberships/${clubId}_${parsed.data.uid}`);
+        }
+
+        try {
+          await createNotification(
+            actor.uid,
+            parsed.data.uid,
+            'Club Position Assigned',
+            `You have been assigned the position "${position.title}" in ${club.name}.`,
+            `/portal/clubs/${clubId}`,
+          );
+        } catch (notifErr) {
+          console.warn('Non-fatal position assignment notification error:', notifErr);
+        }
+        try {
+          await writeAuditLog(actor.uid, 'assign_position', 'membership', `${clubId}_${parsed.data.uid}`, {
+            positionId: position.id,
+            positionTitle: position.title,
+          });
+        } catch (auditErr) {
+          console.warn('Non-fatal position assignment audit error:', auditErr);
+        }
 
         return { assignment: newAssign };
       }

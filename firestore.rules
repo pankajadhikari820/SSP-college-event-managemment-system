@@ -27,16 +27,17 @@ service cloud.firestore {
     }
 
     function hasStringClubId(d) {
-      return 'clubId' in d && d.clubId is string;
+      return 'clubId' in d && d.clubId is string && d.clubId.size() > 0;
+    }
+
+    function isEmptyClubId(d) {
+      return !('clubId' in d) || d.clubId == null || d.clubId == '';
     }
 
     function sameOptionalClubId(a, b) {
-      return (
-        (!('clubId' in a) || a.clubId == null) &&
-        (!('clubId' in b) || b.clubId == null)
-      ) || (
-        'clubId' in a &&
-        'clubId' in b &&
+      return (isEmptyClubId(a) && isEmptyClubId(b)) || (
+        hasStringClubId(a) &&
+        hasStringClubId(b) &&
         a.clubId == b.clubId
       );
     }
@@ -264,7 +265,7 @@ service cloud.firestore {
         && (!('positionTitle' in d) || d.positionTitle == null || (d.positionTitle is string && d.positionTitle.size() <= 80))
         && d.permissions is list && d.permissions.size() <= 5
         && d.permissions.hasOnly(['manage_members', 'manage_events', 'take_attendance', 'post_announcements', 'view_reports'])
-        && (!('joinedAt' in d) || d.joinedAt == null || (d.joinedAt is string && d.joinedAt.size() <= 64))
+        && (!('joinedAt' in d) || d.joinedAt == null || (d.joinedAt is string && d.joinedAt.size() <= 64) || d.joinedAt is timestamp)
         && (!('joinCode' in d) || d.joinCode == null || isValidJoinCode(d.joinCode))
         && (!('student' in d) || d.student == null || d.student is map)
         && d.createdAt is timestamp
@@ -326,7 +327,7 @@ service cloud.firestore {
         && d.keys().hasOnly(['id', 'type', 'clubId', 'clubName', 'title', 'description', 'category', 'posterMediaId', 'venue', 'startAt', 'endAt', 'registrationOpenAt', 'registrationCloseAt', 'capacity', 'registeredCount', 'waitlistCount', 'eligibility', 'instructions', 'participationMode', 'minTeamSize', 'maxTeamSize', 'customQuestions', 'organizers', 'organizerNames', 'visibility', 'status', 'reviewNote', 'participationSubmitted', 'createdAt', 'updatedAt', 'createdBy'])
         && isValidId(d.id)
         && d.type in ['club', 'college']
-        && (!('clubId' in d) || d.clubId == null || isValidId(d.clubId))
+        && (!('clubId' in d) || d.clubId == null || (d.type == 'college' && d.clubId == '') || isValidId(d.clubId))
         && (!('clubName' in d) || d.clubName == null || (d.clubName is string && d.clubName.size() <= 120))
         && d.title is string && d.title.size() >= 3 && d.title.size() <= 140
         && d.description is string && d.description.size() >= 10 && d.description.size() <= 4000
@@ -774,6 +775,10 @@ service cloud.firestore {
           (
             (isClubCoordinator(clubId) || hasClubPermission(clubId, 'manage_members'))
             && incoming().diff(existing()).affectedKeys().hasOnly(['presidentUid', 'presidentName', 'updatedAt'])
+          ) ||
+          (
+            (isClubCoordinator(clubId) || hasClubPermission(clubId, 'manage_members'))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'presidentUid', 'presidentName', 'updatedAt'])
           )
         );
       allow delete: if false;
@@ -881,16 +886,17 @@ service cloud.firestore {
             && incoming().status == 'withdrawn'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
-          // Non-suspended student re-applies with valid join code
+          // Non-suspended student re-applies (including after info_requested) with valid join code
           (
             isStudent()
             && existing().uid == request.auth.uid
-            && existing().status in ['rejected', 'withdrawn', 'former']
+            && existing().status in ['rejected', 'withdrawn', 'former', 'info_requested']
             && incoming().status == 'pending'
             && incoming().permissions.size() == 0
             && (!('positionId' in incoming()) || incoming().positionId == null)
             && get(/databases/$(database)/documents/clubs/$(existing().clubId)).data.archived == false
             && 'joinCode' in incoming()
+            && exists(/databases/$(database)/documents/clubSecrets/$(existing().clubId))
             && get(/databases/$(database)/documents/clubSecrets/$(existing().clubId)).data.revoked == false
             && get(/databases/$(database)/documents/clubSecrets/$(existing().clubId)).data.joinCode == incoming().joinCode
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'joinNote', 'reviewNote', 'joinCode', 'student', 'updatedAt'])
@@ -1039,7 +1045,7 @@ service cloud.firestore {
               (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
               (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
             )
-            && !(existing().status in ['completed', 'cancelled'])
+            && !(existing().status in ['completed', 'cancelled', 'rejected'])
             && incoming().status == existing().status
             && incoming().registeredCount == existing().registeredCount
             && incoming().waitlistCount == existing().waitlistCount
@@ -1054,20 +1060,46 @@ service cloud.firestore {
             && existing().status in ['draft', 'changes_requested']
             && (
               (existing().type == 'college' && isAdmin() && incoming().status == 'published') ||
-              (existing().type == 'club' && incoming().status == 'pending_faculty')
+              (existing().type == 'club' && hasStringClubId(existing()) && incoming().status == 'pending_faculty')
             )
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])
           ) ||
-          // Action 3: Faculty Coordinator or Admin approves / requests changes / rejects (NO SELF-APPROVAL; Admin may finalize club event after Faculty Coordinator verification)
+          // Action 3a: Assigned Faculty Coordinator reviews pending_faculty club event (NO SELF-APPROVAL; publishes directly only when policy requireAdminEventApproval == false)
           (
-            (isAdmin() || (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)))
-            && (
-              existing().createdBy != request.auth.uid ||
-              (isAdmin() && existing().type == 'club' && existing().status == 'pending_admin')
-            )
-            && existing().status in ['pending_faculty', 'pending_admin']
-            && incoming().status in ['pending_admin', 'published', 'changes_requested', 'rejected']
+            existing().type == 'club'
+            && hasStringClubId(existing())
+            && isClubCoordinator(existing().clubId)
+            && existing().createdBy != request.auth.uid
+            && existing().status == 'pending_faculty'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])
+            && (
+              incoming().status in ['pending_admin', 'changes_requested', 'rejected'] ||
+              (
+                incoming().status == 'published'
+                && exists(/databases/$(database)/documents/settings/policy)
+                && get(/databases/$(database)/documents/settings/policy).data.requireAdminEventApproval == false
+              )
+            )
+          ) ||
+          // Action 3b: SSP Admin finalizes pending_admin events (including Admin-proposed club event verified by Coordinator) or returns/rejects pending_faculty
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])
+            && (
+              (
+                existing().status == 'pending_admin'
+                && (
+                  existing().createdBy != request.auth.uid ||
+                  (isAdmin() && existing().type == 'club' && existing().status == 'pending_admin')
+                )
+                && incoming().status in ['published', 'changes_requested', 'rejected']
+              ) ||
+              (
+                existing().status == 'pending_faculty'
+                && existing().createdBy != request.auth.uid
+                && incoming().status in ['changes_requested', 'rejected']
+              )
+            )
           ) ||
           // Action 4: Mark ongoing / completed / cancelled or participationSubmitted
           (
@@ -1081,7 +1113,7 @@ service cloud.firestore {
               (incoming().status == existing().status) ||
               (existing().status == 'published' && incoming().status == 'ongoing') ||
               (existing().status in ['published', 'ongoing'] && incoming().status == 'completed') ||
-              (!(existing().status in ['completed', 'cancelled']) && incoming().status == 'cancelled')
+              (!(existing().status in ['completed', 'cancelled', 'rejected']) && incoming().status == 'cancelled')
             )
           ) ||
           // Action 5: Atomic registration / waitlist count update paired with own registration state transition
@@ -1093,7 +1125,8 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.uid == request.auth.uid
             && (
               (
-                existing().status == 'published'
+                isStudent()
+                && existing().status == 'published'
                 && (
                   !exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)) ||
                   get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
@@ -1101,11 +1134,13 @@ service cloud.firestore {
                 && (
                   (
                     getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'registered'
+                    && existing().registeredCount < existing().capacity
                     && incoming().registeredCount == existing().registeredCount + 1
                     && incoming().waitlistCount == existing().waitlistCount
                   ) ||
                   (
                     getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'waitlisted'
+                    && existing().registeredCount >= existing().capacity
                     && incoming().registeredCount == existing().registeredCount
                     && incoming().waitlistCount == existing().waitlistCount + 1
                   )
@@ -1192,6 +1227,7 @@ service cloud.firestore {
             && incoming().status in ['registered', 'waitlisted']
             && incoming().verifiedParticipation == false
             && get(/databases/$(database)/documents/events/$(existing().eventId)).data.status == 'published'
+            && sameOptionalClubId(incoming(), get(/databases/$(database)/documents/events/$(existing().eventId)).data)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'confirmationId', 'status', 'teamId', 'teamName', 'teamMembers',
               'answers', 'waitlistPosition', 'verifiedParticipation', 'student', 'updatedAt'

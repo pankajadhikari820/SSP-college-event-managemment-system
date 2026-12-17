@@ -874,7 +874,8 @@ export function EventsPage() {
                       </Button>
                     )}
 
-                  {(isFacultyCoordForSelected || role === 'admin') &&
+                  {isFacultyCoordForSelected &&
+                    activeEvent.type === 'club' &&
                     activeEvent.status === 'pending_faculty' &&
                     activeEvent.createdBy !== myUid && (
                       <Button
@@ -893,11 +894,8 @@ export function EventsPage() {
                     )}
 
                   {role === 'admin' &&
-                    (activeEvent.status === 'pending_admin' ||
-                      activeEvent.status === 'pending_faculty') &&
-                    (activeEvent.createdBy !== myUid ||
-                      (activeEvent.type === 'club' &&
-                        activeEvent.status === 'pending_admin')) && (
+                    activeEvent.status === 'pending_admin' &&
+                    (activeEvent.createdBy !== myUid || activeEvent.type === 'club') && (
                       <Button
                         size="sm"
                         disabled={transitionMutation.isPending}
@@ -913,12 +911,16 @@ export function EventsPage() {
                       </Button>
                     )}
 
-                  {(isFacultyCoordForSelected || role === 'admin') &&
-                    ['pending_faculty', 'pending_admin'].includes(activeEvent.status) &&
-                    (activeEvent.createdBy !== myUid ||
-                      (role === 'admin' &&
-                        activeEvent.type === 'club' &&
-                        activeEvent.status === 'pending_admin')) && (
+                  {((isFacultyCoordForSelected &&
+                    activeEvent.type === 'club' &&
+                    activeEvent.status === 'pending_faculty' &&
+                    activeEvent.createdBy !== myUid) ||
+                    (role === 'admin' &&
+                      ((activeEvent.status === 'pending_faculty' &&
+                        activeEvent.createdBy !== myUid) ||
+                        (activeEvent.status === 'pending_admin' &&
+                          (activeEvent.createdBy !== myUid ||
+                            activeEvent.type === 'club'))))) && (
                       <>
                         <Input
                           value={reviewNoteInput}

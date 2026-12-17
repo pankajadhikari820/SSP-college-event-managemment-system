@@ -555,30 +555,30 @@ export function ClubDetailPage() {
                                         </Button>
                                       )}
                                       {m.status === 'pending' && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() =>
-                                              memberActionMutation.mutate({
-                                                uid: m.uid,
-                                                status: 'info_requested',
-                                                reviewNote: 'Please clarify your interest or availability.',
-                                              })
-                                            }
-                                          >
-                                            Request Info
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="danger"
-                                            onClick={() =>
-                                              memberActionMutation.mutate({ uid: m.uid, status: 'rejected' })
-                                            }
-                                          >
-                                            Reject
-                                          </Button>
-                                        </>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() =>
+                                            memberActionMutation.mutate({
+                                              uid: m.uid,
+                                              status: 'info_requested',
+                                              reviewNote: 'Please clarify your interest or availability.',
+                                            })
+                                          }
+                                        >
+                                          Request Info
+                                        </Button>
+                                      )}
+                                      {(m.status === 'pending' || m.status === 'info_requested') && (
+                                        <Button
+                                          size="sm"
+                                          variant="danger"
+                                          onClick={() =>
+                                            memberActionMutation.mutate({ uid: m.uid, status: 'rejected' })
+                                          }
+                                        >
+                                          Reject
+                                        </Button>
                                       )}
                                       {m.status === 'approved' && (
                                         <>
@@ -641,30 +641,30 @@ export function ClubDetailPage() {
                                   </Button>
                                 )}
                                 {m.status === 'pending' && (
-                                  <>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() =>
-                                        memberActionMutation.mutate({
-                                          uid: m.uid,
-                                          status: 'info_requested',
-                                          reviewNote: 'Please clarify your interest or availability.',
-                                        })
-                                      }
-                                    >
-                                      Request Info
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="danger"
-                                      onClick={() =>
-                                        memberActionMutation.mutate({ uid: m.uid, status: 'rejected' })
-                                      }
-                                    >
-                                      Reject
-                                    </Button>
-                                  </>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      memberActionMutation.mutate({
+                                        uid: m.uid,
+                                        status: 'info_requested',
+                                        reviewNote: 'Please clarify your interest or availability.',
+                                      })
+                                    }
+                                  >
+                                    Request Info
+                                  </Button>
+                                )}
+                                {(m.status === 'pending' || m.status === 'info_requested') && (
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() =>
+                                      memberActionMutation.mutate({ uid: m.uid, status: 'rejected' })
+                                    }
+                                  >
+                                    Reject
+                                  </Button>
                                 )}
                                 {m.status === 'approved' && (
                                   <>

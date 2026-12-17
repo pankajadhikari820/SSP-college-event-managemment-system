@@ -1706,6 +1706,337 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       (await callClientApi('POST', `/api/events/${rejectedEvId}/register`, 'reg_stu_1', {})).status,
     ).toBe(400);
   });
+
+  it('covers all 14 audit scenarios: legacy empty clubId registration, re-registration waitlist cleanup, cancellation by Admin/Coordinator/Officer & 403 by Student, Faculty approval policy toggle & anti-self-approval/wrong-coord guards, and membership info_requested -> approve/reject/position flows', async () => {
+    const now = Date.now();
+    const isoNow = new Date(now).toISOString();
+
+    seedAccount('audit_admin', 'admin', 'Audit Admin');
+    seedAccount('audit_coord_a', 'teacher', 'Coord Alpha');
+    seedAccount('audit_coord_b', 'teacher', 'Coord Beta');
+    seedAccount('audit_officer', 'student', 'Club Officer', 'SSP26AUD0');
+    seedAccount('audit_stu1', 'student', 'Audit Student 1', 'SSP26AUD1');
+    seedAccount('audit_stu2', 'student', 'Audit Student 2', 'SSP26AUD2');
+    seedAccount('audit_outsider', 'student', 'Outsider Student', 'SSP26AUD9');
+
+    // Create Club A (coord A) and Club B (coord B)
+    const clubARes = await callClientApi('POST', '/api/clubs', 'audit_admin', {
+      name: 'Audit Club Alpha',
+      category: 'Technical',
+      description: 'Audit test club alpha for faculty approval and membership permissions.',
+      contactEmail: 'alpha@ssp.edu.in',
+      visibility: 'public',
+      capacity: 10,
+      facultyCoordinatorUid: 'audit_coord_a',
+    });
+    expect(clubARes.status).toBe(201);
+    const clubAId = (clubARes.data.club as { id: string }).id;
+    const clubAJoinCode = (clubARes.data.joinCode as string);
+
+    const clubBRes = await callClientApi('POST', '/api/clubs', 'audit_admin', {
+      name: 'Audit Club Beta',
+      category: 'Cultural',
+      description: 'Audit test club beta to verify wrong-coordinator denial.',
+      contactEmail: 'beta@ssp.edu.in',
+      visibility: 'public',
+      capacity: 10,
+      facultyCoordinatorUid: 'audit_coord_b',
+    });
+    expect(clubBRes.status).toBe(201);
+
+    // Unauthorized student cannot review memberships (Scenario 14)
+    const stu1Join = await callClientApi('POST', `/api/clubs/${clubAId}/join-requests`, 'audit_stu1', {
+      joinCode: clubAJoinCode,
+      joinNote: 'Excited to contribute',
+    });
+    expect(stu1Join.status).toBe(201);
+    expect((stu1Join.data.membership as { status: string }).status).toBe('pending');
+
+    expect(
+      (
+        await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_stu1`, 'audit_outsider', {
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(403);
+
+    // Faculty coordinator requests info -> student re-applies -> coordinator approves -> position assignment (Scenario 13)
+    const reqInfo = await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_stu1`, 'audit_coord_a', {
+      status: 'info_requested',
+      reviewNote: 'Share your weekly availability',
+    });
+    expect(reqInfo.status).toBe(200);
+    expect((reqInfo.data.membership as { status: string }).status).toBe('info_requested');
+    expect(ensureCol('clubs').get(clubAId)?.memberCount).toBe(0);
+
+    const reApply = await callClientApi('POST', `/api/clubs/${clubAId}/join-requests`, 'audit_stu1', {
+      joinCode: clubAJoinCode,
+      joinNote: 'Available Tue/Thu evenings',
+    });
+    expect(reApply.status).toBe(201);
+    expect((reApply.data.membership as { status: string }).status).toBe('pending');
+
+    // Join audit_officer + audit_stu2; reject audit_stu2; approve audit_officer & grant manage_members + manage_events
+    expect(
+      (
+        await callClientApi('POST', `/api/clubs/${clubAId}/join-requests`, 'audit_officer', {
+          joinCode: clubAJoinCode,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await callClientApi('POST', `/api/clubs/${clubAId}/join-requests`, 'audit_stu2', {
+          joinCode: clubAJoinCode,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_stu2`, 'audit_coord_a', {
+          status: 'rejected',
+          reviewNote: 'Please apply next semester',
+        })
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_officer`, 'audit_coord_a', {
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(200);
+
+    const posRes = await callClientApi('POST', `/api/clubs/${clubAId}/positions`, 'audit_coord_a', {
+      title: 'President',
+      permissions: ['manage_members', 'manage_events'],
+    });
+    expect(posRes.status).toBe(201);
+    const presPosId = (posRes.data.position as { id: string }).id;
+
+    const assignPres = await callClientApi('POST', `/api/clubs/${clubAId}/positions/assign`, 'audit_coord_a', {
+      uid: 'audit_officer',
+      positionId: presPosId,
+    });
+    expect(assignPres.status).toBe(201);
+    expect(ensureCol('clubs').get(clubAId)?.presidentUid).toBe('audit_officer');
+
+    // Officer with manage_members approves audit_stu1 (Scenario 13)
+    const officerApprove = await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_stu1`, 'audit_officer', {
+      status: 'approved',
+    });
+    expect(officerApprove.status).toBe(200);
+    expect(ensureCol('clubs').get(clubAId)?.memberCount).toBe(2);
+
+    // Suspending President clears club.presidentUid atomically
+    expect(
+      (
+        await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_officer`, 'audit_coord_a', {
+          status: 'suspended',
+        })
+      ).status,
+    ).toBe(200);
+    expect(ensureCol('clubs').get(clubAId)?.presidentUid).toBeNull();
+    expect(ensureCol('clubs').get(clubAId)?.memberCount).toBe(1);
+
+    // Re-approve audit_officer and re-assign position for event tests
+    expect(
+      (
+        await callClientApi('PATCH', `/api/clubs/${clubAId}/memberships/audit_officer`, 'audit_coord_a', {
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await callClientApi('POST', `/api/clubs/${clubAId}/positions/assign`, 'audit_coord_a', {
+          uid: 'audit_officer',
+          positionId: presPosId,
+        })
+      ).status,
+    ).toBe(201);
+
+    // Scenario 10, 11, 12: Club Officer proposes event -> wrong coord blocked -> Admin cannot skip faculty -> Coord approves -> Admin approves
+    const clubEvCreate = await callClientApi('POST', '/api/events', 'audit_officer', {
+      type: 'club',
+      clubId: clubAId,
+      title: 'Alpha Robotics Showcase',
+      description: 'Live autonomous rover demonstration and workshop.',
+      category: 'Workshop',
+      venue: { name: 'Main Atrium', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 1,
+      eligibility: 'All SSP Students',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      visibility: 'public',
+    });
+    expect(clubEvCreate.status).toBe(201);
+    const ev1Id = (clubEvCreate.data.event as { id: string }).id;
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_officer', { action: 'submit' })).status,
+    ).toBe(201);
+
+    // Self-approval denied (Scenario 11)
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_officer', { action: 'faculty_approve' })).status,
+    ).toBe(403);
+    // Wrong club coordinator denied (Scenario 12)
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_coord_b', { action: 'faculty_approve' })).status,
+    ).toBe(403);
+    // Admin cannot call faculty_approve or skip pending_faculty
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_admin', { action: 'faculty_approve' })).status,
+    ).toBe(403);
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_admin', { action: 'admin_approve' })).status,
+    ).toBe(403);
+
+    // Assigned coordinator approves -> pending_admin (Scenario 10)
+    const facRes = await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_coord_a', {
+      action: 'faculty_approve',
+      note: 'Budget & safety approved',
+    });
+    expect(facRes.status).toBe(201);
+    expect((facRes.data.event as { status: string }).status).toBe('pending_admin');
+
+    // Admin approves -> published
+    const admRes = await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_admin', {
+      action: 'admin_approve',
+      note: 'Published to campus calendar',
+    });
+    expect(admRes.status).toBe(201);
+    expect((admRes.data.event as { status: string }).status).toBe('published');
+
+    // When requireAdminEventApproval == false, Faculty Coordinator approval publishes directly!
+    expect(
+      (await callClientApi('PATCH', '/api/settings/policy', 'audit_admin', { requireAdminEventApproval: false })).status,
+    ).toBe(200);
+    const evDirectRes = await callClientApi('POST', '/api/events', 'audit_officer', {
+      type: 'club',
+      clubId: clubAId,
+      title: 'Direct Publish Tech Talk',
+      description: 'Tech talk published directly upon faculty approval.',
+      category: 'Seminar',
+      venue: { name: 'Auditorium', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 172_800_000).toISOString(),
+      endAt: new Date(now + 176_400_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 86_400_000).toISOString(),
+      capacity: 10,
+      eligibility: 'All SSP Students',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      visibility: 'public',
+    });
+    const evDirectId = (evDirectRes.data.event as { id: string }).id;
+    expect(
+      (await callClientApi('POST', `/api/events/${evDirectId}/transition`, 'audit_officer', { action: 'submit' })).status,
+    ).toBe(201);
+    const directApprove = await callClientApi('POST', `/api/events/${evDirectId}/transition`, 'audit_coord_a', {
+      action: 'faculty_approve',
+    });
+    expect(directApprove.status).toBe(201);
+    expect((directApprove.data.event as { status: string }).status).toBe('published');
+
+    // Scenario 1, 2, 3, 4: Legacy college event with clubId: '' registers cleanly; waitlist + re-reg work
+    const legacyCollegeId = 'legacy_college_ev';
+    ensureCol('events').set(legacyCollegeId, {
+      id: legacyCollegeId,
+      type: 'college',
+      clubId: '',
+      clubName: null,
+      title: 'Legacy College Convocation',
+      description: 'College-wide event with legacy empty clubId string.',
+      category: 'General',
+      posterMediaId: null,
+      venue: { name: 'Convocation Hall', lat: 18.5204, lng: 73.8567, radiusMeters: 150 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 1,
+      registeredCount: 0,
+      waitlistCount: 0,
+      eligibility: 'All SSP Students',
+      instructions: null,
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      organizers: ['audit_admin'],
+      organizerNames: ['Audit Admin'],
+      visibility: 'public',
+      status: 'published',
+      reviewNote: null,
+      participationSubmitted: false,
+      createdAt: isoNow,
+      updatedAt: isoNow,
+      createdBy: 'audit_admin',
+    });
+
+    const legReg1 = await callClientApi('POST', `/api/events/${legacyCollegeId}/register`, 'audit_stu1', {});
+    expect(legReg1.status).toBe(201);
+    expect((legReg1.data.registration as { clubId: string | null }).clubId).toBeNull();
+    expect((await callClientApi('POST', `/api/events/${legacyCollegeId}/register`, 'audit_stu1', {})).status).toBe(409);
+
+    const legReg2 = await callClientApi('POST', `/api/events/${legacyCollegeId}/register`, 'audit_stu2', {});
+    expect(legReg2.status).toBe(201);
+    expect((legReg2.data.registration as { status: string }).status).toBe('waitlisted');
+
+    expect((await callClientApi('POST', `/api/events/${legacyCollegeId}/cancel-registration`, 'audit_stu2', {})).status).toBe(201);
+    expect((await callClientApi('POST', `/api/events/${legacyCollegeId}/cancel-registration`, 'audit_stu1', {})).status).toBe(201);
+
+    // Re-registering when seat is free updates eventWaitlist from waiting/cancelled cleanly
+    const legReReg2 = await callClientApi('POST', `/api/events/${legacyCollegeId}/register`, 'audit_stu2', {});
+    expect(legReReg2.status).toBe(201);
+    expect((legReReg2.data.registration as { status: string }).status).toBe('registered');
+    expect(ensureCol('eventWaitlist').get(`${legacyCollegeId}_audit_stu2`)?.status).toBe('cancelled');
+
+    // Scenarios 6, 7, 8, 9: Event cancellation RBAC (Student 403; Officer, Coordinator, Admin allowed + notifications sent)
+    expect(
+      (await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_outsider', { action: 'cancel', note: 'Unauthorized' })).status,
+    ).toBe(403);
+
+    // Register audit_stu1 on ev1Id before officer cancels
+    expect((await callClientApi('POST', `/api/events/${ev1Id}/register`, 'audit_stu1', {})).status).toBe(201);
+    const officerCancel = await callClientApi('POST', `/api/events/${ev1Id}/transition`, 'audit_officer', {
+      action: 'cancel',
+      note: 'Venue unavailable',
+    });
+    expect(officerCancel.status).toBe(201);
+    expect((officerCancel.data.event as { status: string }).status).toBe('cancelled');
+    const cancelNotifs = Array.from(ensureCol('notifications').values()).filter(
+      (n) => n.uid === 'audit_stu1' && n.title === 'Event Cancelled',
+    );
+    expect(cancelNotifs.length).toBe(1);
+
+    // Coordinator cancels evDirectId
+    const coordCancel = await callClientApi('POST', `/api/events/${evDirectId}/transition`, 'audit_coord_a', {
+      action: 'cancel',
+      note: 'Schedule conflict',
+    });
+    expect(coordCancel.status).toBe(201);
+    expect((coordCancel.data.event as { status: string }).status).toBe('cancelled');
+
+    // Admin cancels legacyCollegeId
+    const adminCancel = await callClientApi('POST', `/api/events/${legacyCollegeId}/transition`, 'audit_admin', {
+      action: 'cancel',
+      note: 'Weather advisory',
+    });
+    expect(adminCancel.status).toBe(201);
+    expect((adminCancel.data.event as { status: string }).status).toBe('cancelled');
+  });
 });
+
 
 

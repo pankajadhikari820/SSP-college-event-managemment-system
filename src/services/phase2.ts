@@ -614,45 +614,38 @@ export async function handlePhase2Routes(
       }
 
       if (venueChanged && ['published', 'ongoing'].includes(event.status)) {
-        const regQ = event.clubId
-          ? query(
-              collection(db, 'registrations'),
-              where('clubId', '==', event.clubId),
-              where('eventId', '==', eventId),
-              limit(300),
-            )
-          : query(
-              collection(db, 'registrations'),
-              where('eventId', '==', eventId),
-              where('status', '==', 'registered'),
-              limit(300),
-            );
-        let regsSnap;
         try {
-          regsSnap = await getDocs(regQ);
-        } catch (err) {
-          handleFirestoreError(
-            err,
-            OperationType.LIST,
-            event.clubId
-              ? `registrations (clubId=${event.clubId}, eventId=${eventId})`
-              : `registrations (eventId=${eventId})`,
-          );
-        }
-        await Promise.all(
-          regsSnap.docs
-            .map((d) => d.data() as EventRegistration)
-            .filter((r) => r.status === 'registered')
-            .map((r) =>
-              createNotification(
-                actor.uid,
-                r.uid,
-                'Event Venue Updated',
-                `Venue for "${event.title}" changed to ${parsed.data.venue!.name}.`,
-                `/events/${eventId}`,
+          const regQ = event.clubId
+            ? query(
+                collection(db, 'registrations'),
+                where('clubId', '==', event.clubId),
+                where('eventId', '==', eventId),
+                limit(300),
+              )
+            : query(
+                collection(db, 'registrations'),
+                where('eventId', '==', eventId),
+                where('status', '==', 'registered'),
+                limit(300),
+              );
+          const regsSnap = await getDocs(regQ);
+          await Promise.allSettled(
+            regsSnap.docs
+              .map((d) => d.data() as EventRegistration)
+              .filter((r) => r.status === 'registered')
+              .map((r) =>
+                createNotification(
+                  actor.uid,
+                  r.uid,
+                  'Event Venue Updated',
+                  `Venue for "${event.title}" changed to ${parsed.data.venue!.name}.`,
+                  `/events/${eventId}`,
+                ),
               ),
-            ),
-        );
+          );
+        } catch (err) {
+          console.warn('Non-fatal venue notification error:', err);
+        }
       }
 
       return { event: { ...event, ...updates, updatedAt: new Date().toISOString() } };
@@ -669,23 +662,10 @@ export async function handlePhase2Routes(
         if (event.status !== 'draft' && event.status !== 'changes_requested') {
           throw new ServiceError('Only draft or changes-requested events can be submitted.', 400);
         }
-        if (event.type === 'college') {
-          nextStatus = 'published';
-        } else {
-          nextStatus = 'pending_faculty';
-          if (club?.facultyCoordinatorUid) {
-            await createNotification(
-              actor.uid,
-              club.facultyCoordinatorUid,
-              'Club Event Proposal Submitted',
-              `"${event.title}" (${club.name}) awaits your faculty review.`,
-              '/portal/events',
-            );
-          }
-        }
+        nextStatus = event.type === 'college' ? 'published' : 'pending_faculty';
       } else if (action === 'faculty_approve') {
-        if (!isCoord && actor.profile.role !== 'admin') {
-          throw new ServiceError('Only the assigned Faculty Coordinator or Admin can approve.', 403);
+        if (event.type !== 'club' || !isCoord) {
+          throw new ServiceError('Only the assigned Faculty Coordinator can approve.', 403);
         }
         if (event.createdBy === actor.uid) {
           throw new ServiceError('Nobody can approve their own event proposal.', 403);
@@ -695,20 +675,14 @@ export async function handlePhase2Routes(
         }
         const requireAdmin = await getRequireAdminEventApproval();
         nextStatus = requireAdmin ? 'pending_admin' : 'published';
-        await createNotification(
-          actor.uid,
-          event.createdBy,
-          nextStatus === 'published' ? 'Event Published' : 'Faculty Approved Event',
-          nextStatus === 'published'
-            ? `"${event.title}" has been approved and published.`
-            : `"${event.title}" passed faculty review and is pending SSP Admin approval.`,
-          '/portal/events',
-        );
       } else if (action === 'admin_approve') {
         if (actor.profile.role !== 'admin') {
           throw new ServiceError('Only Admin can perform final event approval.', 403);
         }
-        if (event.status !== 'pending_admin' && event.status !== 'pending_faculty') {
+        if (event.status !== 'pending_admin') {
+          if (event.status === 'pending_faculty') {
+            throw new ServiceError('Event must be approved by the Faculty Coordinator first.', 403);
+          }
           throw new ServiceError('Event is not in a pending approval state.', 400);
         }
         const canFinalizeClubProposal =
@@ -717,19 +691,15 @@ export async function handlePhase2Routes(
           throw new ServiceError('Nobody can approve their own event proposal.', 403);
         }
         nextStatus = 'published';
-        await createNotification(
-          actor.uid,
-          event.createdBy,
-          'Event Approved & Published',
-          `"${event.title}" has been approved by SSP Admin and is now live.`,
-          `/events/${eventId}`,
-        );
       } else if (action === 'request_changes' || action === 'reject') {
         if (!isCoord && actor.profile.role !== 'admin') {
           throw new ServiceError('Only Faculty Coordinator or Admin can review proposals.', 403);
         }
         if (event.status !== 'pending_faculty' && event.status !== 'pending_admin') {
           throw new ServiceError('Event is not awaiting approval.', 400);
+        }
+        if (event.status === 'pending_admin' && actor.profile.role !== 'admin') {
+          throw new ServiceError('Only SSP Admin can review proposals awaiting final Admin approval.', 403);
         }
         const canAdminReviewVerifiedClubProposal =
           actor.profile.role === 'admin' &&
@@ -739,13 +709,6 @@ export async function handlePhase2Routes(
           throw new ServiceError('Cannot review your own proposal.', 403);
         }
         nextStatus = action === 'request_changes' ? 'changes_requested' : 'rejected';
-        await createNotification(
-          actor.uid,
-          event.createdBy,
-          action === 'request_changes' ? 'Event Changes Requested' : 'Event Proposal Rejected',
-          `"${event.title}" status updated to ${nextStatus.replace('_', ' ')}.${note ? ` Note: ${note}` : ''}`,
-          '/portal/events',
-        );
       } else if (action === 'mark_ongoing') {
         if (!canManageEvent) throw new ServiceError('Not authorized to start this event.', 403);
         if (event.status !== 'published') {
@@ -764,61 +727,98 @@ export async function handlePhase2Routes(
           throw new ServiceError(`Event is already ${event.status}.`, 400);
         }
         nextStatus = 'cancelled';
-        const regQ = event.clubId
-          ? query(
-              collection(db, 'registrations'),
-              where('clubId', '==', event.clubId),
-              where('eventId', '==', eventId),
-              limit(300),
-            )
-          : query(collection(db, 'registrations'), where('eventId', '==', eventId), limit(300));
-        let regsSnap;
-        try {
-          regsSnap = await getDocs(regQ);
-        } catch (err) {
-          handleFirestoreError(
-            err,
-            OperationType.LIST,
-            event.clubId
-              ? `registrations (clubId=${event.clubId}, eventId=${eventId})`
-              : `registrations (eventId=${eventId})`,
-          );
-        }
-        await Promise.all(
-          regsSnap.docs
-            .map((d) => d.data() as EventRegistration)
-            .filter((r) => r.status !== 'cancelled')
-            .map((r) =>
-              createNotification(
-                actor.uid,
-                r.uid,
-                'Event Cancelled',
-                `"${event.title}" has been cancelled.${note ? ` Reason: ${note}` : ''}`,
-                `/events/${eventId}`,
-              ),
-            ),
-        );
       }
 
+      const nextReviewNote = note || event.reviewNote || null;
       try {
         await updateDoc(eventRef, {
           status: nextStatus,
-          reviewNote: note || event.reviewNote || null,
+          reviewNote: nextReviewNote,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
       }
-      await writeAuditLog(actor.uid, `event_${action}`, 'event', eventId, {
-        from: event.status,
-        to: nextStatus,
-        note: note ?? null,
-      });
+
+      try {
+        if (action === 'submit' && event.type === 'club' && club?.facultyCoordinatorUid) {
+          await createNotification(
+            actor.uid,
+            club.facultyCoordinatorUid,
+            'Club Event Proposal Submitted',
+            `"${event.title}" (${club.name}) awaits your faculty review.`,
+            '/portal/events',
+          );
+        } else if (action === 'faculty_approve') {
+          await createNotification(
+            actor.uid,
+            event.createdBy,
+            nextStatus === 'published' ? 'Event Published' : 'Faculty Approved Event',
+            nextStatus === 'published'
+              ? `"${event.title}" has been approved and published.`
+              : `"${event.title}" passed faculty review and is pending SSP Admin approval.`,
+            '/portal/events',
+          );
+        } else if (action === 'admin_approve') {
+          await createNotification(
+            actor.uid,
+            event.createdBy,
+            'Event Approved & Published',
+            `"${event.title}" has been approved by SSP Admin and is now live.`,
+            `/events/${eventId}`,
+          );
+        } else if (action === 'request_changes' || action === 'reject') {
+          await createNotification(
+            actor.uid,
+            event.createdBy,
+            action === 'request_changes' ? 'Event Changes Requested' : 'Event Proposal Rejected',
+            `"${event.title}" status updated to ${nextStatus.replace('_', ' ')}.${note ? ` Note: ${note}` : ''}`,
+            '/portal/events',
+          );
+        } else if (action === 'cancel') {
+          const regQ = event.clubId
+            ? query(
+                collection(db, 'registrations'),
+                where('clubId', '==', event.clubId),
+                where('eventId', '==', eventId),
+                limit(300),
+              )
+            : query(collection(db, 'registrations'), where('eventId', '==', eventId), limit(300));
+          const regsSnap = await getDocs(regQ);
+          await Promise.allSettled(
+            regsSnap.docs
+              .map((d) => d.data() as EventRegistration)
+              .filter((r) => r.status !== 'cancelled')
+              .map((r) =>
+                createNotification(
+                  actor.uid,
+                  r.uid,
+                  'Event Cancelled',
+                  `"${event.title}" has been cancelled.${note ? ` Reason: ${note}` : ''}`,
+                  `/events/${eventId}`,
+                ),
+              ),
+          );
+        }
+      } catch (notifErr) {
+        console.warn('Non-fatal event transition notification error:', notifErr);
+      }
+
+      try {
+        await writeAuditLog(actor.uid, `event_${action}`, 'event', eventId, {
+          from: event.status,
+          to: nextStatus,
+          note: note ?? null,
+        });
+      } catch (auditErr) {
+        console.warn('Non-fatal event transition audit log error:', auditErr);
+      }
+
       return {
         event: {
           ...event,
           status: nextStatus,
-          reviewNote: note || event.reviewNote || null,
+          reviewNote: nextReviewNote,
           updatedAt: new Date().toISOString(),
         },
       };
@@ -903,6 +903,9 @@ export async function handlePhase2Routes(
       if (actor.profile.role !== 'student') {
         throw new ServiceError('Only student accounts can register for events.', 403);
       }
+      if (club?.archived) {
+        throw new ServiceError('Cannot register for an event hosted by an archived club.', 400);
+      }
       const parsed = registerEventSchema.safeParse(body);
       if (!parsed.success) {
         throw new ServiceError(parsed.error.issues[0]?.message ?? 'Invalid registration form', 400);
@@ -970,10 +973,12 @@ export async function handlePhase2Routes(
             }
           }
 
-          const hasSeat = ev.registeredCount < ev.capacity;
+          const currentRegistered = Number(ev.registeredCount) || 0;
+          const currentWaitlist = Number(ev.waitlistCount) || 0;
+          const hasSeat = currentRegistered < ev.capacity;
           const status = hasSeat ? ('registered' as const) : ('waitlisted' as const);
-          const nextRegCount = hasSeat ? ev.registeredCount + 1 : ev.registeredCount;
-          const nextWaitCount = hasSeat ? ev.waitlistCount : ev.waitlistCount + 1;
+          const nextRegCount = hasSeat ? currentRegistered + 1 : currentRegistered;
+          const nextWaitCount = hasSeat ? currentWaitlist : currentWaitlist + 1;
           const normalizedClubId =
             typeof ev.clubId === 'string' && ev.clubId.trim().length > 0 ? ev.clubId.trim() : null;
           const normalizedTeamName =
@@ -1052,6 +1057,12 @@ export async function handlePhase2Routes(
                 updatedAt: serverTimestamp(),
               });
             }
+          } else if (waitSnap.exists() && (waitSnap.data() as { status: string }).status === 'waiting') {
+            touchedPaths.add(`eventWaitlist/${regId}`);
+            tx.update(waitlistRef, {
+              status: 'cancelled',
+              updatedAt: serverTimestamp(),
+            });
           }
 
           tx.update(eventRef, {
@@ -1069,15 +1080,19 @@ export async function handlePhase2Routes(
         handleFirestoreError(err, OperationType.WRITE, Array.from(touchedPaths).join(', '));
       }
 
-      await createNotification(
-        actor.uid,
-        actor.uid,
-        result.status === 'registered' ? 'Event Registration Confirmed' : 'Added to Event Waitlist',
-        result.status === 'registered'
-          ? `Confirmed for "${event.title}" (ID: ${result.confirmationId}).`
-          : `Event capacity is full; you are #${result.waitlistPosition} on the waitlist for "${event.title}".`,
-        `/events/${eventId}`,
-      );
+      try {
+        await createNotification(
+          actor.uid,
+          actor.uid,
+          result.status === 'registered' ? 'Event Registration Confirmed' : 'Added to Event Waitlist',
+          result.status === 'registered'
+            ? `Confirmed for "${event.title}" (ID: ${result.confirmationId}).`
+            : `Event capacity is full; you are #${result.waitlistPosition} on the waitlist for "${event.title}".`,
+          `/events/${eventId}`,
+        );
+      } catch (notifErr) {
+        console.warn('Non-fatal registration notification error:', notifErr);
+      }
       return { registration: result };
     }
 
@@ -1163,8 +1178,8 @@ export async function handlePhase2Routes(
             });
           }
 
-          let nextRegCount = ev.registeredCount;
-          let nextWaitCount = ev.waitlistCount;
+          let nextRegCount = Number(ev.registeredCount) || 0;
+          let nextWaitCount = Number(ev.waitlistCount) || 0;
           let promoted: string | null = null;
 
           if (current.status === 'registered') {
@@ -1213,13 +1228,17 @@ export async function handlePhase2Routes(
       }
 
       if (promotedUid) {
-        await createNotification(
-          actor.uid,
-          promotedUid,
-          'Promoted from Waitlist',
-          `A seat opened up! Your registration for "${event.title}" is now confirmed.`,
-          `/events/${eventId}`,
-        );
+        try {
+          await createNotification(
+            actor.uid,
+            promotedUid,
+            'Promoted from Waitlist',
+            `A seat opened up! Your registration for "${event.title}" is now confirmed.`,
+            `/events/${eventId}`,
+          );
+        } catch (notifErr) {
+          console.warn('Non-fatal waitlist promotion notification error:', notifErr);
+        }
       }
 
       return { cancelled: true, promotedUid };

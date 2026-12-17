@@ -226,6 +226,45 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(registrationsBlock).toContain(
       'sameOptionalClubId(incoming(), get(/databases/$(database)/documents/events/$(incoming().eventId)).data)',
     );
+    expect(registrationsBlock).toContain(
+      'sameOptionalClubId(incoming(), get(/databases/$(database)/documents/events/$(existing().eventId)).data)',
+    );
+  });
+
+  it('enforces split Action 3a (Faculty Coordinator) vs Action 3b (Admin), strict Action 5 student & capacity bounds, info_requested re-apply, joinedAt timestamp tolerance, and firebase.json database alignment', () => {
+    expect(rulesContent).toContain('function isEmptyClubId(d)');
+    expect(rulesContent).toContain("d.clubId == ''");
+    expect(rulesContent).toContain('d.joinedAt is timestamp');
+
+    const clubsBlock = getMatchBlock('clubs');
+    expect(clubsBlock).toContain("affectedKeys().hasOnly(['memberCount', 'presidentUid', 'presidentName', 'updatedAt'])");
+
+    const membershipsBlock = getMatchBlock('memberships');
+    expect(membershipsBlock).toContain("existing().status in ['rejected', 'withdrawn', 'former', 'info_requested']");
+
+    const eventsBlock = getMatchBlock('events');
+    expect(eventsBlock).toContain('get(/databases/$(database)/documents/settings/policy).data.requireAdminEventApproval == false');
+    expect(eventsBlock).toContain("incoming().status in ['changes_requested', 'rejected']");
+    expect(eventsBlock).toContain("!(existing().status in ['completed', 'cancelled', 'rejected'])");
+    expect(eventsBlock).toContain('isStudent()');
+    expect(eventsBlock).toContain('existing().registeredCount < existing().capacity');
+    expect(eventsBlock).toContain('existing().registeredCount >= existing().capacity');
+
+    const firebaseJsonPath = path.resolve(process.cwd(), 'firebase.json');
+    const appletConfigPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    const firebaseJson = JSON.parse(fs.readFileSync(firebaseJsonPath, 'utf8')) as {
+      firestore?: { database?: string; rules?: string; indexes?: string };
+    };
+    const appletConfig = JSON.parse(fs.readFileSync(appletConfigPath, 'utf8')) as {
+      projectId: string;
+      firestoreDatabaseId: string;
+    };
+    expect(appletConfig.projectId).toBe('dynamic-acolyte-3lhpf');
+    expect(appletConfig.firestoreDatabaseId).toBe('ai-studio-f6f215be-1264-4ff3-a966-422434b7ece3');
+    expect(firebaseJson.firestore?.database).toBe(appletConfig.firestoreDatabaseId);
+    expect(firebaseJson.firestore?.rules).toBe('firestore.rules');
+    expect(firebaseJson.firestore?.indexes).toBe('firestore.indexes.json');
   });
 });
+
 

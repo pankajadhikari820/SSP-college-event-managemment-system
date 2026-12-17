@@ -314,46 +314,41 @@ async function seedDemo() {
   batch.set(doc(db, 'facultyAssignments', 'demo-fac-robotics'), {
     id: 'demo-fac-robotics',
     clubId,
-    clubName: club.name,
     uid: teacher1.uid,
-    name: teacher1.name,
-    email: teacher1.email,
+    coordinatorName: teacher1.name,
+    coordinatorEmail: teacher1.email,
     active: true,
-    assignedAt: serverTimestamp(),
-    endedAt: null,
     assignedBy: adminUid,
+    startedAt: nowIso,
+    endedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
   batch.set(doc(db, 'positionAssignments', 'demo-pos-assign-pres'), {
     id: 'demo-pos-assign-pres',
     clubId,
-    clubName: club.name,
     uid: student1.uid,
-    studentName: student1.name,
+    memberName: student1.name,
     positionId: presPos.id,
     positionTitle: presPos.title,
     permissions: presPos.permissions,
     active: true,
-    assignedAt: serverTimestamp(),
-    endedAt: null,
     assignedBy: adminUid,
+    startedAt: nowIso,
+    endedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
   batch.set(doc(db, 'memberships', mem1.id), {
     ...mem1,
-    joinedAt: serverTimestamp(),
+    joinedAt: nowIso,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   batch.set(doc(db, 'memberships', mem2.id), {
     ...mem2,
-    joinedAt: serverTimestamp(),
+    joinedAt: nowIso,
     createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'clubGraphEdges', clubId), {
-    clubId,
-    clubName: club.name,
-    category: club.category,
-    memberUids: [student1.uid, student2.uid],
     updatedAt: serverTimestamp(),
   });
 
