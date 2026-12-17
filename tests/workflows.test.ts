@@ -449,7 +449,7 @@ async function callClientApi(
 
 function seedAccount(
   uid: string,
-  role: 'admin' | 'teacher' | 'student',
+  role: 'admin' | 'teacher' | 'student' | 'staff',
   name: string,
   studentId?: string,
   disabled = false,
@@ -1520,4 +1520,192 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     expect(roster.status).toBe(200);
     expect((roster.data.registrations as unknown[]).length).toBe(2);
   });
+
+  it('enforces student-only registration, blocks first-login pending users, rejects closed/cancelled/rejected events, supports team registration, and handles waitlist overflow & re-registration', async () => {
+    const now = Date.now();
+    seedAccount('reg_admin', 'admin', 'Reg Admin');
+    seedAccount('reg_teacher', 'teacher', 'Reg Teacher');
+    seedAccount('reg_staff', 'staff', 'Reg Staff');
+    seedAccount('reg_stu_1', 'student', 'Student One', 'SSP26R1');
+    seedAccount('reg_stu_2', 'student', 'Student Two', 'SSP26R2');
+
+    // Pending first-login student cannot register
+    const pendingStuEmail = 'pending_reg_stu@ssp.edu.in';
+    authRegistry.set(pendingStuEmail, {
+      uid: 'reg_stu_pending',
+      email: pendingStuEmail,
+      displayName: 'Pending Reg Student',
+      password: 'admin123',
+    });
+    const isoNow = new Date(now).toISOString();
+    ensureCol('users').set('reg_stu_pending', {
+      uid: 'reg_stu_pending',
+      email: pendingStuEmail,
+      name: 'Pending Reg Student',
+      role: 'student',
+      studentId: 'SSP26PEND',
+      department: 'CSE',
+      semester: 4,
+      phone: null,
+      disabled: false,
+      mustChangePassword: true,
+      firstLoginCompleted: false,
+      accountStatus: 'FIRST_LOGIN_PENDING',
+      createdAt: isoNow,
+      updatedAt: isoNow,
+      createdBy: 'reg_admin',
+    });
+
+    // Team event published
+    const teamEvRes = await callClientApi('POST', '/api/events', 'reg_admin', {
+      type: 'college',
+      title: 'Inter-Dept Hackathon',
+      description: 'Team-based campus hackathon for student innovators.',
+      category: 'Hackathon',
+      venue: { name: 'Innovation Center', lat: 18.5204, lng: 73.8567, radiusMeters: 120 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 100_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 1,
+      eligibility: 'All Students',
+      participationMode: 'team',
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      customQuestions: [{ id: 'q_stack', label: 'Primary Tech Stack', required: true, type: 'text' }],
+      visibility: 'public',
+    });
+    expect(teamEvRes.status).toBe(201);
+    const teamEvId = (teamEvRes.data.event as { id: string }).id;
+    expect(
+      (await callClientApi('POST', `/api/events/${teamEvId}/transition`, 'reg_admin', { action: 'submit' })).status,
+    ).toBe(201);
+
+    // Non-students rejected (403)
+    for (const uid of ['reg_teacher', 'reg_staff', 'reg_admin']) {
+      const res = await callClientApi('POST', `/api/events/${teamEvId}/register`, uid, {
+        teamName: 'Invalid Non-Student Team',
+        teamMembers: [{ name: 'Peer', studentId: 'SSP999', email: 'peer@ssp.edu.in' }],
+        answers: { q_stack: 'TypeScript' },
+      });
+      expect(res.status).toBe(403);
+    }
+
+    // First-login pending student rejected (403)
+    const pendingRes = await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_pending', {
+      teamName: 'Pending Team',
+      teamMembers: [{ name: 'Peer', studentId: 'SSP998', email: 'peer2@ssp.edu.in' }],
+      answers: { q_stack: 'TypeScript' },
+    });
+    expect(pendingRes.status).toBe(403);
+
+    // Missing required question / team members rejected (400)
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_1', {
+          teamName: 'Solo Team',
+          teamMembers: [],
+          answers: { q_stack: 'React' },
+        })
+      ).status,
+    ).toBe(400);
+
+    // Valid team registration succeeds -> creates team doc + registration doc + updates event counts
+    const teamReg = await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_1', {
+      teamName: 'ByteBuilders',
+      teamMembers: [{ name: 'Teammate One', studentId: 'SSP26TM1', email: 'tm1@ssp.edu.in' }],
+      answers: { q_stack: 'React + Firebase' },
+    });
+    expect(teamReg.status).toBe(201);
+    const createdTeamId = (teamReg.data.registration as { teamId: string | null; status: string }).teamId;
+    expect(createdTeamId).toBeTruthy();
+    expect((teamReg.data.registration as { status: string }).status).toBe('registered');
+    expect(ensureCol('teams').has(createdTeamId!)).toBe(true);
+    expect(ensureCol('registrations').get(`${teamEvId}_reg_stu_1`)?.clubId).toBeNull();
+    expect(ensureCol('events').get(teamEvId)?.registeredCount).toBe(1);
+
+    // Second student waitlisted -> cancel first -> second auto-promoted -> first re-registers as waitlisted
+    const waitReg = await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_2', {
+      teamName: 'CloudCrafters',
+      teamMembers: [{ name: 'Teammate Two', studentId: 'SSP26TM2', email: 'tm2@ssp.edu.in' }],
+      answers: { q_stack: 'Go + Firestore' },
+    });
+    expect(waitReg.status).toBe(201);
+    expect((waitReg.data.registration as { status: string }).status).toBe('waitlisted');
+
+    const cancelFirst = await callClientApi('POST', `/api/events/${teamEvId}/cancel-registration`, 'reg_stu_1', {});
+    expect(cancelFirst.status).toBe(201);
+    expect(cancelFirst.data.promotedUid).toBe('reg_stu_2');
+
+    const reRegFirst = await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_1', {
+      teamName: 'ByteBuilders Reborn',
+      teamMembers: [{ name: 'Teammate One', studentId: 'SSP26TM1', email: 'tm1@ssp.edu.in' }],
+      answers: { q_stack: 'React + Firebase' },
+    });
+    expect(reRegFirst.status).toBe(201);
+    expect((reRegFirst.data.registration as { status: string }).status).toBe('waitlisted');
+
+    // Closed-window and cancelled events reject registrations cleanly (400)
+    const closedEvId = 'closed_window_ev';
+    ensureCol('events').set(closedEvId, {
+      id: closedEvId,
+      type: 'college',
+      clubId: null,
+      clubName: null,
+      title: 'Expired Registration Event',
+      description: 'Window already closed event for test coverage.',
+      category: 'Seminar',
+      posterMediaId: null,
+      venue: { name: 'Hall B', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 7_200_000).toISOString(),
+      registrationCloseAt: new Date(now - 60_000).toISOString(),
+      capacity: 50,
+      registeredCount: 0,
+      waitlistCount: 0,
+      eligibility: 'All Students',
+      instructions: null,
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      organizers: ['reg_admin'],
+      organizerNames: ['Reg Admin'],
+      visibility: 'public',
+      status: 'published',
+      reviewNote: null,
+      participationSubmitted: false,
+      createdAt: isoNow,
+      updatedAt: isoNow,
+      createdBy: 'reg_admin',
+    });
+    expect(
+      (await callClientApi('POST', `/api/events/${closedEvId}/register`, 'reg_stu_1', {})).status,
+    ).toBe(400);
+
+    expect(
+      (await callClientApi('POST', `/api/events/${teamEvId}/transition`, 'reg_admin', { action: 'cancel' })).status,
+    ).toBe(201);
+    expect(
+      (await callClientApi('POST', `/api/events/${teamEvId}/register`, 'reg_stu_1', {
+        teamName: 'Late Team',
+        teamMembers: [{ name: 'Teammate One', studentId: 'SSP26TM1', email: 'tm1@ssp.edu.in' }],
+        answers: { q_stack: 'React' },
+      })).status,
+    ).toBe(400);
+
+    const rejectedEvId = 'rejected_ev';
+    ensureCol('events').set(rejectedEvId, {
+      ...(ensureCol('events').get(closedEvId) ?? {}),
+      id: rejectedEvId,
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      status: 'rejected',
+    });
+    expect(
+      (await callClientApi('POST', `/api/events/${rejectedEvId}/register`, 'reg_stu_1', {})).status,
+    ).toBe(400);
+  });
 });
+
+

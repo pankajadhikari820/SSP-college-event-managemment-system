@@ -938,116 +938,135 @@ export async function handlePhase2Routes(
       const studentSnapshot = buildStudentSnapshot(actor.profile);
 
       let result: EventRegistration;
+      const touchedPaths = new Set<string>([`registrations/${regId}`, `events/${eventId}`]);
       try {
         result = await runTransaction(db, async (tx) => {
           const [regSnap, freshEventSnap, waitSnap] = await Promise.all([
-            tx.get(regRef),
-            tx.get(eventRef),
-            tx.get(waitlistRef),
+            tx.get(regRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `registrations/${regId}`);
+            }),
+            tx.get(eventRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `events/${eventId}`);
+            }),
+            tx.get(waitlistRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `eventWaitlist/${regId}`);
+            }),
           ]);
-        if (!freshEventSnap.exists()) throw new ServiceError('Event not found', 404);
-        const ev = normalizeTimestamps(freshEventSnap.data() as EventRecord);
-        if (ev.status !== 'published') {
-          throw new ServiceError('Event is no longer open for registration.', 400);
-        }
-
-        const wasCancelled = regSnap.exists();
-        if (regSnap.exists()) {
-          const existing = normalizeTimestamps(regSnap.data() as EventRegistration);
-          if (existing.status !== 'cancelled') {
-            throw new ServiceError('You are already registered or waitlisted for this event.', 409);
+          if (!freshEventSnap.exists()) throw new ServiceError('Event not found', 404);
+          const ev = normalizeTimestamps(freshEventSnap.data() as EventRecord);
+          if (ev.status !== 'published') {
+            throw new ServiceError('Event is no longer open for registration.', 400);
           }
-        }
+          const txNowIso = new Date().toISOString();
+          if (txNowIso < ev.registrationOpenAt || txNowIso > ev.registrationCloseAt) {
+            throw new ServiceError('Registration window is closed.', 400);
+          }
 
-        const hasSeat = ev.registeredCount < ev.capacity;
-        const status = hasSeat ? ('registered' as const) : ('waitlisted' as const);
-        const nextRegCount = hasSeat ? ev.registeredCount + 1 : ev.registeredCount;
-        const nextWaitCount = hasSeat ? ev.waitlistCount : ev.waitlistCount + 1;
+          const wasCancelled = regSnap.exists();
+          if (regSnap.exists()) {
+            const existing = normalizeTimestamps(regSnap.data() as EventRegistration);
+            if (existing.status !== 'cancelled') {
+              throw new ServiceError('You are already registered or waitlisted for this event.', 409);
+            }
+          }
 
-        let teamId: string | null = null;
-        if (ev.participationMode === 'team') {
-          const teamRef = doc(collection(db, 'teams'));
-          teamId = teamRef.id;
-          tx.set(teamRef, {
-            id: teamId,
+          const hasSeat = ev.registeredCount < ev.capacity;
+          const status = hasSeat ? ('registered' as const) : ('waitlisted' as const);
+          const nextRegCount = hasSeat ? ev.registeredCount + 1 : ev.registeredCount;
+          const nextWaitCount = hasSeat ? ev.waitlistCount : ev.waitlistCount + 1;
+          const normalizedClubId =
+            typeof ev.clubId === 'string' && ev.clubId.trim().length > 0 ? ev.clubId.trim() : null;
+          const normalizedTeamName =
+            ev.participationMode === 'team' ? parsed.data.teamName?.trim() || null : null;
+
+          let teamId: string | null = null;
+          if (ev.participationMode === 'team') {
+            const teamRef = doc(collection(db, 'teams'));
+            teamId = teamRef.id;
+            touchedPaths.add(`teams/${teamId}`);
+            tx.set(teamRef, {
+              id: teamId,
+              eventId,
+              leaderUid: actor.uid,
+              teamName: normalizedTeamName,
+              members: parsed.data.teamMembers,
+              createdAt: serverTimestamp(),
+            });
+          }
+
+          const record: EventRegistration = {
+            id: regId,
             eventId,
-            leaderUid: actor.uid,
-            teamName: parsed.data.teamName?.trim(),
-            members: parsed.data.teamMembers,
-            createdAt: serverTimestamp(),
-          });
-        }
-
-        const record: EventRegistration = {
-          id: regId,
-          eventId,
-          eventTitle: ev.title,
-          clubId: ev.clubId ?? null,
-          uid: actor.uid,
-          confirmationId: generateConfirmationCode('REG'),
-          status,
-          teamId,
-          teamName: parsed.data.teamName?.trim() ?? null,
-          teamMembers: parsed.data.teamMembers,
-          answers: parsed.data.answers,
-          waitlistPosition: hasSeat ? null : nextWaitCount,
-          verifiedParticipation: false,
-          student: studentSnapshot,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-          createdBy: actor.uid,
-        };
-
-        if (wasCancelled) {
-          tx.update(regRef, {
-            confirmationId: record.confirmationId,
-            status: record.status,
-            teamId: record.teamId,
-            teamName: record.teamName,
-            teamMembers: record.teamMembers,
-            answers: record.answers,
-            waitlistPosition: record.waitlistPosition,
+            eventTitle: ev.title,
+            clubId: normalizedClubId,
+            uid: actor.uid,
+            confirmationId: generateConfirmationCode('REG'),
+            status,
+            teamId,
+            teamName: normalizedTeamName,
+            teamMembers: parsed.data.teamMembers,
+            answers: parsed.data.answers,
+            waitlistPosition: hasSeat ? null : nextWaitCount,
             verifiedParticipation: false,
             student: studentSnapshot,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          tx.set(regRef, {
-            ...record,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
+            createdAt: txNowIso,
+            updatedAt: txNowIso,
+            createdBy: actor.uid,
+          };
 
-        if (!hasSeat) {
-          if (waitSnap.exists()) {
-            tx.update(waitlistRef, {
-              status: 'waiting',
+          if (wasCancelled) {
+            tx.update(regRef, {
+              confirmationId: record.confirmationId,
+              status: record.status,
+              teamId: record.teamId,
+              teamName: record.teamName,
+              teamMembers: record.teamMembers,
+              answers: record.answers,
+              waitlistPosition: record.waitlistPosition,
+              verifiedParticipation: false,
+              student: studentSnapshot,
               updatedAt: serverTimestamp(),
             });
           } else {
-            tx.set(waitlistRef, {
-              id: regId,
-              eventId,
-              uid: actor.uid,
-              status: 'waiting',
+            tx.set(regRef, {
+              ...record,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
           }
-        }
 
-        tx.update(eventRef, {
-          registeredCount: nextRegCount,
-          waitlistCount: nextWaitCount,
-          updatedAt: serverTimestamp(),
-        });
+          if (!hasSeat) {
+            touchedPaths.add(`eventWaitlist/${regId}`);
+            if (waitSnap.exists()) {
+              tx.update(waitlistRef, {
+                status: 'waiting',
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              tx.set(waitlistRef, {
+                id: regId,
+                eventId,
+                uid: actor.uid,
+                status: 'waiting',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
 
-        return record;
+          tx.update(eventRef, {
+            registeredCount: nextRegCount,
+            waitlistCount: nextWaitCount,
+            updatedAt: serverTimestamp(),
+          });
+
+          return record;
         });
       } catch (err) {
         if (err instanceof ServiceError) throw err;
-        handleFirestoreError(err, OperationType.WRITE, `registrations/${regId}`);
+        const raw = err instanceof Error ? err.message : '';
+        if (raw.startsWith('{') && raw.includes('"operationType"')) throw err;
+        handleFirestoreError(err, OperationType.WRITE, Array.from(touchedPaths).join(', '));
       }
 
       await createNotification(
@@ -1090,88 +1109,107 @@ export async function handlePhase2Routes(
       const candidate = waitlistQueue.dequeue();
 
       let promotedUid: string | null;
+      const cancelTouchedPaths = new Set<string>([`registrations/${regId}`, `events/${eventId}`]);
       try {
         promotedUid = await runTransaction(db, async (tx) => {
           const reads: Array<Promise<unknown>> = [
-            tx.get(regRef),
-            tx.get(eventRef),
-            tx.get(myWaitRef),
+            tx.get(regRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `registrations/${regId}`);
+            }),
+            tx.get(eventRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `events/${eventId}`);
+            }),
+            tx.get(myWaitRef).catch((err) => {
+              handleFirestoreError(err, OperationType.GET, `eventWaitlist/${regId}`);
+            }),
           ];
-        const candidateRegRef = candidate ? doc(db, 'registrations', candidate.id) : null;
-        const candidateWaitRef = candidate ? doc(db, 'eventWaitlist', candidate.id) : null;
-        if (candidateRegRef && candidateWaitRef) {
-          reads.push(tx.get(candidateRegRef), tx.get(candidateWaitRef));
-        }
+          const candidateRegRef = candidate ? doc(db, 'registrations', candidate.id) : null;
+          const candidateWaitRef = candidate ? doc(db, 'eventWaitlist', candidate.id) : null;
+          if (candidateRegRef && candidateWaitRef) {
+            reads.push(
+              tx.get(candidateRegRef).catch((err) => {
+                handleFirestoreError(err, OperationType.GET, `registrations/${candidate!.id}`);
+              }),
+              tx.get(candidateWaitRef).catch((err) => {
+                handleFirestoreError(err, OperationType.GET, `eventWaitlist/${candidate!.id}`);
+              }),
+            );
+          }
 
-        const results = await Promise.all(reads);
-        const regSnap = results[0] as Awaited<ReturnType<typeof getDoc>>;
-        const evSnap = results[1] as Awaited<ReturnType<typeof getDoc>>;
-        const myWaitSnap = results[2] as Awaited<ReturnType<typeof getDoc>>;
-        const candRegSnap = candidateRegRef ? (results[3] as Awaited<ReturnType<typeof getDoc>>) : null;
-        const candWaitSnap = candidateWaitRef ? (results[4] as Awaited<ReturnType<typeof getDoc>>) : null;
+          const results = await Promise.all(reads);
+          const regSnap = results[0] as Awaited<ReturnType<typeof getDoc>>;
+          const evSnap = results[1] as Awaited<ReturnType<typeof getDoc>>;
+          const myWaitSnap = results[2] as Awaited<ReturnType<typeof getDoc>>;
+          const candRegSnap = candidateRegRef ? (results[3] as Awaited<ReturnType<typeof getDoc>>) : null;
+          const candWaitSnap = candidateWaitRef ? (results[4] as Awaited<ReturnType<typeof getDoc>>) : null;
 
-        if (!regSnap.exists() || !evSnap.exists()) throw new ServiceError('Registration not found.', 404);
-        const current = normalizeTimestamps(regSnap.data() as EventRegistration);
-        const ev = normalizeTimestamps(evSnap.data() as EventRecord);
-        if (current.status === 'cancelled') {
-          throw new ServiceError('Registration is already cancelled.', 400);
-        }
+          if (!regSnap.exists() || !evSnap.exists()) throw new ServiceError('Registration not found.', 404);
+          const current = normalizeTimestamps(regSnap.data() as EventRegistration);
+          const ev = normalizeTimestamps(evSnap.data() as EventRecord);
+          if (current.status === 'cancelled') {
+            throw new ServiceError('Registration is already cancelled.', 400);
+          }
 
-        tx.update(regRef, {
-          status: 'cancelled',
-          waitlistPosition: null,
-          updatedAt: serverTimestamp(),
-        });
-        if (myWaitSnap.exists() && (myWaitSnap.data() as { status: string }).status === 'waiting') {
-          tx.update(myWaitRef, {
+          tx.update(regRef, {
             status: 'cancelled',
+            waitlistPosition: null,
             updatedAt: serverTimestamp(),
           });
-        }
-
-        let nextRegCount = ev.registeredCount;
-        let nextWaitCount = ev.waitlistCount;
-        let promoted: string | null = null;
-
-        if (current.status === 'registered') {
-          if (
-            candidate &&
-            candidateRegRef &&
-            candidateWaitRef &&
-            candRegSnap?.exists() &&
-            candWaitSnap?.exists() &&
-            (candRegSnap.data() as EventRegistration).status === 'waitlisted' &&
-            (candWaitSnap.data() as { status: string }).status === 'waiting'
-          ) {
-            tx.update(candidateRegRef, {
-              status: 'registered',
-              waitlistPosition: null,
+          if (myWaitSnap.exists() && (myWaitSnap.data() as { status: string }).status === 'waiting') {
+            cancelTouchedPaths.add(`eventWaitlist/${regId}`);
+            tx.update(myWaitRef, {
+              status: 'cancelled',
               updatedAt: serverTimestamp(),
             });
-            tx.update(candidateWaitRef, {
-              status: 'promoted',
-              updatedAt: serverTimestamp(),
-            });
-            nextWaitCount = Math.max(0, nextWaitCount - 1);
-            promoted = candidate.uid;
-          } else {
-            nextRegCount = Math.max(0, nextRegCount - 1);
           }
-        } else if (current.status === 'waitlisted') {
-          nextWaitCount = Math.max(0, nextWaitCount - 1);
-        }
 
-        tx.update(eventRef, {
-          registeredCount: nextRegCount,
-          waitlistCount: nextWaitCount,
-          updatedAt: serverTimestamp(),
-        });
+          let nextRegCount = ev.registeredCount;
+          let nextWaitCount = ev.waitlistCount;
+          let promoted: string | null = null;
 
-        return promoted;
+          if (current.status === 'registered') {
+            if (
+              candidate &&
+              candidateRegRef &&
+              candidateWaitRef &&
+              candRegSnap?.exists() &&
+              candWaitSnap?.exists() &&
+              (candRegSnap.data() as EventRegistration).status === 'waitlisted' &&
+              (candWaitSnap.data() as { status: string }).status === 'waiting'
+            ) {
+              cancelTouchedPaths.add(`registrations/${candidate.id}`);
+              cancelTouchedPaths.add(`eventWaitlist/${candidate.id}`);
+              tx.update(candidateRegRef, {
+                status: 'registered',
+                waitlistPosition: null,
+                updatedAt: serverTimestamp(),
+              });
+              tx.update(candidateWaitRef, {
+                status: 'promoted',
+                updatedAt: serverTimestamp(),
+              });
+              nextWaitCount = Math.max(0, nextWaitCount - 1);
+              promoted = candidate.uid;
+            } else {
+              nextRegCount = Math.max(0, nextRegCount - 1);
+            }
+          } else if (current.status === 'waitlisted') {
+            nextWaitCount = Math.max(0, nextWaitCount - 1);
+          }
+
+          tx.update(eventRef, {
+            registeredCount: nextRegCount,
+            waitlistCount: nextWaitCount,
+            updatedAt: serverTimestamp(),
+          });
+
+          return promoted;
         });
       } catch (err) {
         if (err instanceof ServiceError) throw err;
-        handleFirestoreError(err, OperationType.WRITE, `registrations/${regId}`);
+        const raw = err instanceof Error ? err.message : '';
+        if (raw.startsWith('{') && raw.includes('"operationType"')) throw err;
+        handleFirestoreError(err, OperationType.WRITE, Array.from(cancelTouchedPaths).join(', '));
       }
 
       if (promotedUid) {

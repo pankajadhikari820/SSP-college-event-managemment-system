@@ -201,4 +201,31 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(eventsBlock).toContain('existing().createdBy != request.auth.uid');
     expect(eventsBlock).toContain("(isAdmin() && existing().type == 'club' && existing().status == 'pending_admin')");
   });
+
+  it('verifies Action 5 atomic event count transitions without serverTimestamp getAfter equality trap, checks registration clubId matching, and allows nullable participationSubmitted', () => {
+    expect(rulesContent).toContain(
+      "(!('participationSubmitted' in d) || d.participationSubmitted == null || d.participationSubmitted is bool)",
+    );
+
+    const eventsBlock = getMatchBlock('events');
+    expect(eventsBlock).not.toContain('.data.updatedAt == request.time');
+    expect(eventsBlock).toContain(
+      'existsAfter(/databases/$(database)/documents/registrations/$(eventId + \'_\' + request.auth.uid))',
+    );
+    expect(eventsBlock).toContain(
+      'getAfter(/databases/$(database)/documents/registrations/$(eventId + \'_\' + request.auth.uid)).data.eventId == eventId',
+    );
+    expect(eventsBlock).toContain(
+      'getAfter(/databases/$(database)/documents/registrations/$(eventId + \'_\' + request.auth.uid)).data.uid == request.auth.uid',
+    );
+    expect(eventsBlock).toContain('incoming().registeredCount == existing().registeredCount + 1');
+    expect(eventsBlock).toContain('incoming().waitlistCount == existing().waitlistCount + 1');
+    expect(eventsBlock).toContain("getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'");
+
+    const registrationsBlock = getMatchBlock('registrations');
+    expect(registrationsBlock).toContain(
+      'sameOptionalClubId(incoming(), get(/databases/$(database)/documents/events/$(incoming().eventId)).data)',
+    );
+  });
 });
+

@@ -353,7 +353,7 @@ service cloud.firestore {
         && d.visibility in ['public', 'campus_only']
         && d.status in ['draft', 'pending_faculty', 'pending_admin', 'changes_requested', 'rejected', 'published', 'ongoing', 'completed', 'cancelled']
         && (!('reviewNote' in d) || d.reviewNote == null || (d.reviewNote is string && d.reviewNote.size() <= 500))
-        && (!('participationSubmitted' in d) || d.participationSubmitted is bool)
+        && (!('participationSubmitted' in d) || d.participationSubmitted == null || d.participationSubmitted is bool)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp
         && isValidId(d.createdBy);
@@ -1084,12 +1084,46 @@ service cloud.firestore {
               (!(existing().status in ['completed', 'cancelled']) && incoming().status == 'cancelled')
             )
           ) ||
-          // Action 5: Atomic registration / waitlist count update paired with own registration write
+          // Action 5: Atomic registration / waitlist count update paired with own registration state transition
           (
             isActiveUser()
-            && existing().status == 'published'
             && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'waitlistCount', 'updatedAt'])
-            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.eventId == eventId
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.uid == request.auth.uid
+            && (
+              (
+                existing().status == 'published'
+                && (
+                  !exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)) ||
+                  get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+                )
+                && (
+                  (
+                    getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'registered'
+                    && incoming().registeredCount == existing().registeredCount + 1
+                    && incoming().waitlistCount == existing().waitlistCount
+                  ) ||
+                  (
+                    getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'waitlisted'
+                    && incoming().registeredCount == existing().registeredCount
+                    && incoming().waitlistCount == existing().waitlistCount + 1
+                  )
+                )
+              ) ||
+              (
+                existing().status in ['published', 'ongoing']
+                && exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+                && get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status in ['registered', 'waitlisted']
+                && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+                && incoming().registeredCount >= 0
+                && incoming().registeredCount <= existing().registeredCount
+                && incoming().registeredCount >= existing().registeredCount - 1
+                && incoming().waitlistCount >= 0
+                && incoming().waitlistCount <= existing().waitlistCount
+                && incoming().waitlistCount >= existing().waitlistCount - 1
+              )
+            )
           ) ||
           // Action 6: Admin seat/waitlist count reconciliation during permanent user deletion
           (
@@ -1130,7 +1164,8 @@ service cloud.firestore {
         && incoming().verifiedParticipation == false
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status == 'published';
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status == 'published'
+        && sameOptionalClubId(incoming(), get(/databases/$(database)/documents/events/$(incoming().eventId)).data);
       allow update: if isValidCompositeId(registrationId)
         && isValidRegistration(incoming())
         && incoming().id == existing().id

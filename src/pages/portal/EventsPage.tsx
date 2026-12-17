@@ -221,6 +221,7 @@ export function EventsPage() {
     setGalleryIndex(0);
     setReviewNoteInput('');
     setCancelRegConfirm(false);
+    registerMutation.reset();
   }, [activeEvent?.id]);
 
   const isFacultyCoordForSelected = useMemo(() => {
@@ -492,6 +493,8 @@ export function EventsPage() {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['portal-event-detail', activeEvent!.id] }),
         queryClient.invalidateQueries({ queryKey: ['portal-events'] }),
+        queryClient.invalidateQueries({ queryKey: ['portal-dashboard-events'] }),
+        queryClient.invalidateQueries({ queryKey: ['portal-event-regs', activeEvent!.id] }),
         queryClient.invalidateQueries({ queryKey: ['portal-my-registrations'] }),
       ]);
     },
@@ -514,6 +517,8 @@ export function EventsPage() {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['portal-event-detail', activeEvent!.id] }),
         queryClient.invalidateQueries({ queryKey: ['portal-events'] }),
+        queryClient.invalidateQueries({ queryKey: ['portal-dashboard-events'] }),
+        queryClient.invalidateQueries({ queryKey: ['portal-event-regs', activeEvent!.id] }),
         queryClient.invalidateQueries({ queryKey: ['portal-my-registrations'] }),
       ]);
     },
@@ -1127,7 +1132,12 @@ export function EventsPage() {
                 {role === 'student' && (
                   <div className="rounded-2xl border border-[#E7E5EC] p-5 space-y-4 bg-white">
                     <h3 className="text-sm font-bold text-[#241F5D]">Event Registration</h3>
-                    {myRegistration && myRegistration.status !== 'cancelled' ? (
+                    {deepEventQuery.isError ? (
+                      <ErrorBanner
+                        message={deepEventQuery.error.message}
+                        onRetry={() => void deepEventQuery.refetch()}
+                      />
+                    ) : myRegistration && myRegistration.status !== 'cancelled' ? (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                           <div>
@@ -1296,6 +1306,10 @@ export function EventsPage() {
                                 )}
                               </div>
                             ))}
+
+                            {registerMutation.isError && (
+                              <ErrorBanner message={registerMutation.error.message} />
+                            )}
 
                             <Button
                               disabled={registerMutation.isPending}
