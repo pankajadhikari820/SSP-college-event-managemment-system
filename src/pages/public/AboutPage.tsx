@@ -20,7 +20,7 @@ export function AboutPage() {
     {
       num: '03',
       title: 'Verified Attendance',
-      body: 'Attendance windows generate 30-second HMAC-signed QR codes combined with server-side Haversine geofencing around the event or practice venue.',
+      body: 'Attendance windows generate 10-second HMAC-signed QR codes combined with server-side Haversine geofencing around the event or practice venue.',
       icon: QrCode,
     },
     {

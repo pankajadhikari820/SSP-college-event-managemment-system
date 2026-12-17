@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, LocateFixed, MapPin, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Crosshair, ExternalLink, LocateFixed, MapPin, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button, Input } from './ui/primitives';
 
 interface VenueMapProps {
@@ -13,6 +13,8 @@ interface VenueMapProps {
   heightClass?: string;
   venueLabel?: string;
   autoLocateOnMount?: boolean;
+  showUserLocation?: boolean;
+  showGeofence?: boolean;
 }
 
 type GpsStatus = 'idle' | 'locating' | 'ready' | 'error';
@@ -49,7 +51,9 @@ export function VenueMap({
   onChange,
   heightClass = 'h-64',
   venueLabel = 'Selected Venue',
-  autoLocateOnMount = true,
+  autoLocateOnMount = Boolean(interactive),
+  showUserLocation = Boolean(interactive),
+  showGeofence = Boolean(interactive),
 }: VenueMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -84,6 +88,7 @@ export function VenueMap({
 
   const requestCurrentLocation = useCallback(
     (applyToVenue: boolean) => {
+      if (!showUserLocation && !interactive) return;
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         setGpsStatus('error');
         setGpsError(
@@ -137,19 +142,19 @@ export function VenueMap({
         { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
       );
     },
-    [interactive],
+    [interactive, showUserLocation],
   );
 
   useEffect(() => {
-    if (autoLocateOnMount) {
+    if (autoLocateOnMount && (interactive || showUserLocation)) {
       const shouldInitializePin = interactive && latRef.current === null && lngRef.current === null;
       requestCurrentLocation(shouldInitializePin);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const displayLat = lat ?? userPos?.lat ?? null;
-  const displayLng = lng ?? userPos?.lng ?? null;
+  const displayLat = lat ?? (showUserLocation ? userPos?.lat ?? null : null);
+  const displayLng = lng ?? (showUserLocation ? userPos?.lng ?? null : null);
   const hasCenter = displayLat !== null && displayLng !== null;
 
   useEffect(() => {
@@ -195,17 +200,22 @@ export function VenueMap({
     if (!map) return;
 
     if (lat !== null && lng !== null) {
-      if (!circleRef.current) {
-        circleRef.current = L.circle([lat, lng], {
-          radius: radiusMeters,
-          color: '#4F46E5',
-          fillColor: '#4F46E5',
-          fillOpacity: 0.14,
-          weight: 2,
-        }).addTo(map);
-      } else {
-        circleRef.current.setLatLng([lat, lng]);
-        circleRef.current.setRadius(radiusMeters);
+      if (showGeofence) {
+        if (!circleRef.current) {
+          circleRef.current = L.circle([lat, lng], {
+            radius: radiusMeters,
+            color: '#4F46E5',
+            fillColor: '#4F46E5',
+            fillOpacity: 0.14,
+            weight: 2,
+          }).addTo(map);
+        } else {
+          circleRef.current.setLatLng([lat, lng]);
+          circleRef.current.setRadius(radiusMeters);
+        }
+      } else if (circleRef.current) {
+        circleRef.current.remove();
+        circleRef.current = null;
       }
 
       if (!venueMarkerRef.current) {
@@ -228,11 +238,11 @@ export function VenueMap({
       }
 
       map.panTo([lat, lng], { animate: false });
-    } else if (userPos) {
+    } else if (showUserLocation && userPos) {
       map.panTo([userPos.lat, userPos.lng], { animate: false });
     }
 
-    if (userPos) {
+    if (showUserLocation && userPos) {
       if (!userMarkerRef.current) {
         const uMarker = L.marker([userPos.lat, userPos.lng], {
           interactive: true,
@@ -246,8 +256,11 @@ export function VenueMap({
       } else {
         userMarkerRef.current.setLatLng([userPos.lat, userPos.lng]);
       }
+    } else if (userMarkerRef.current) {
+      userMarkerRef.current.remove();
+      userMarkerRef.current = null;
     }
-  }, [lat, lng, radiusMeters, userPos, interactive, venueLabel]);
+  }, [lat, lng, radiusMeters, userPos, interactive, venueLabel, showGeofence, showUserLocation]);
 
   const applyManualCoords = () => {
     setManualError(null);
@@ -274,6 +287,11 @@ export function VenueMap({
     setManualOpen(false);
   };
 
+  const mapsUrl =
+    lat !== null && lng !== null
+      ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+      : null;
+
   return (
     <div className="rounded-2xl overflow-hidden border border-[#E7E5EC] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)]">
       {/* Map Action Toolbar */}
@@ -287,26 +305,39 @@ export function VenueMap({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={gpsStatus === 'locating'}
-            onClick={() => requestCurrentLocation(Boolean(interactive))}
-          >
-            <LocateFixed className="w-4 h-4 text-[#4F46E5] shrink-0" />
-            {gpsStatus === 'locating' ? 'Locating...' : 'Use my current location'}
-          </Button>
-          {(interactive || !hasCenter) && (
+          {showUserLocation && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={gpsStatus === 'locating'}
+              onClick={() => requestCurrentLocation(Boolean(interactive))}
+            >
+              <LocateFixed className="w-4 h-4 text-[#4F46E5] shrink-0" />
+              {gpsStatus === 'locating' ? 'Locating...' : 'Use my current location'}
+            </Button>
+          )}
+          {interactive && (
             <Button size="sm" variant="ghost" onClick={() => setManualOpen((v) => !v)}>
               <Crosshair className="w-4 h-4 shrink-0" />
               {manualOpen ? 'Hide Manual' : 'Manual Coordinates'}
             </Button>
           )}
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#E2DFEB] bg-white px-3 py-1.5 text-xs font-semibold text-[#241F5D] hover:bg-[#EEF2FF] hover:text-[#4F46E5] transition-colors"
+            >
+              <span>Open in Maps</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          )}
         </div>
       </div>
 
-      {/* Geolocation Error Banner */}
-      {gpsError && (
+      {/* Geolocation Error Banner (only when interactive / user location requested) */}
+      {showUserLocation && gpsError && (
         <div className="px-3.5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0 flex-1">
             <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
@@ -322,7 +353,7 @@ export function VenueMap({
               <RefreshCw className="w-4 h-4 shrink-0" />
               Retry
             </Button>
-            {(interactive || !hasCenter) && (
+            {interactive && (
               <Button
                 size="sm"
                 variant="outline"
@@ -336,8 +367,8 @@ export function VenueMap({
         </div>
       )}
 
-      {/* Manual Coordinates Selection Panel */}
-      {manualOpen && (
+      {/* Manual Coordinates Selection Panel (interactive organizers only) */}
+      {interactive && manualOpen && (
         <div className="px-3.5 py-3 bg-[#F8F7FC] border-b border-[#E7E5EC] space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
             <div className="lg:col-span-4">
@@ -372,15 +403,15 @@ export function VenueMap({
         </div>
       )}
 
-      {/* Map Canvas OR Pending GPS State */}
+      {/* Map Canvas OR Pending Pin State */}
       {hasCenter ? (
         <div ref={containerRef} className={`w-full ${heightClass} z-0`} />
       ) : (
         <div
           className={`w-full ${heightClass} bg-[#F5F3FA] flex flex-col items-center justify-center p-4 sm:p-6 text-center gap-3`}
         >
-          <LocateFixed className="w-6 h-6 text-[#4F46E5]" />
-          {gpsStatus === 'locating' ? (
+          <MapPin className="w-6 h-6 text-[#4F46E5]" />
+          {showUserLocation && gpsStatus === 'locating' ? (
             <div className="space-y-1">
               <p className="text-sm font-semibold text-[#18181B]">
                 Detecting your current location...
@@ -389,7 +420,7 @@ export function VenueMap({
                 Using high-accuracy GPS. Grant permission in your browser prompt if asked.
               </p>
             </div>
-          ) : (
+          ) : interactive ? (
             <div className="space-y-2 max-w-sm">
               <p className="text-sm font-semibold text-[#18181B]">
                 Location not selected yet
@@ -411,21 +442,25 @@ export function VenueMap({
                 </Button>
               </div>
             </div>
+          ) : (
+            <p className="text-xs text-[#71717A]">Venue coordinates unavailable.</p>
           )}
         </div>
       )}
 
-      {/* Coordinates & Geofence Footer */}
-      <div className="px-3.5 py-2 bg-[#F8F7FC] border-t border-[#E7E5EC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] font-mono tabular-nums">
-        <span className="break-all sm:break-normal">
-          {lat !== null && lng !== null
-            ? `Pin: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
-            : userPos
-              ? `You: ${userPos.lat.toFixed(5)}, ${userPos.lng.toFixed(5)} (±${userPos.accuracy}m)`
-              : 'Awaiting coordinates'}
-        </span>
-        <span>Geofence radius: {radiusMeters}m</span>
-      </div>
+      {/* Footer: coordinates + geofence radius only when showGeofence is true */}
+      {(showGeofence || (lat !== null && lng !== null)) && (
+        <div className="px-3.5 py-2 bg-[#F8F7FC] border-t border-[#E7E5EC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] font-mono tabular-nums">
+          <span className="break-all sm:break-normal">
+            {lat !== null && lng !== null
+              ? `Venue Pin: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
+              : showUserLocation && userPos
+                ? `You: ${userPos.lat.toFixed(5)}, ${userPos.lng.toFixed(5)} (±${userPos.accuracy}m)`
+                : 'Awaiting coordinates'}
+          </span>
+          {showGeofence && <span>Geofence radius: {radiusMeters}m</span>}
+        </div>
+      )}
     </div>
   );
 }

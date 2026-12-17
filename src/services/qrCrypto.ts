@@ -1,4 +1,4 @@
-export const QR_SLOT_MS = 30_000;
+export const QR_SLOT_MS = 10_000;
 
 export function getQrTimeSlot(nowMs = Date.now()): number {
   return Math.floor(nowMs / QR_SLOT_MS);
@@ -74,7 +74,7 @@ export function parseAttendanceQrPayload(
     return { valid: false, reason: 'Malformed QR payload.' };
   }
   const currentSlot = getQrTimeSlot(nowMs);
-  if (slot !== currentSlot) {
+  if (slot !== currentSlot && slot !== currentSlot - 1) {
     return { valid: false, reason: 'QR code has expired. Please scan the active QR on screen.' };
   }
   return { valid: true, sessionId, slot };

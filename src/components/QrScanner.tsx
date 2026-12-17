@@ -74,7 +74,7 @@ export function QrScanner({
         {!scanning ? (
           <div className="text-center py-4 space-y-3">
             <p className="text-sm text-[#52525B]">
-              Scan the 30-second rotating QR displayed by the event or practice organizer.
+              Scan the 10-second rotating QR displayed by the event or practice organizer.
             </p>
             <Button onClick={() => void startCamera()} disabled={disabled}>
               <Camera className="w-4 h-4 shrink-0" />

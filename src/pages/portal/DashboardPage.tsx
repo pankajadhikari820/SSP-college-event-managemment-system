@@ -607,7 +607,7 @@ export function DashboardPage() {
               ) : (
                 <EmptyState
                   title="No attendance records yet"
-                  description="Scan an organizer's 30-second rotating QR at your next event or practice."
+                  description="Scan an organizer's 10-second rotating QR at your next event or practice."
                 />
               )}
             </Panel>

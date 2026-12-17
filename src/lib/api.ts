@@ -29,11 +29,24 @@ export async function apiFetch<T>(
       throw new ApiError(err.message, err.status, err.code, err.data);
     }
     const rawMsg = err instanceof Error ? err.message : 'Request failed';
-    // Surface human-readable permission or Firestore error messages cleanly
+    // Surface human-readable permission or Firestore error messages cleanly with real failing path
     if (rawMsg.startsWith('{') && rawMsg.includes('"operationType"')) {
       try {
-        const parsed = JSON.parse(rawMsg) as { error?: string };
-        throw new ApiError(parsed.error || 'Firestore permission denied.', 403, 'FIRESTORE_ERROR');
+        const parsed = JSON.parse(rawMsg) as {
+          error?: string;
+          operationType?: string;
+          path?: string | null;
+        };
+        const baseError = parsed.error || 'Firestore permission denied.';
+        const pathInfo = parsed.path
+          ? ` [${parsed.operationType ?? 'op'} ${parsed.path}]`
+          : '';
+        throw new ApiError(
+          `${baseError}${pathInfo}`,
+          403,
+          'FIRESTORE_ERROR',
+          { operationType: parsed.operationType ?? null, path: parsed.path ?? null },
+        );
       } catch (e) {
         if (e instanceof ApiError) throw e;
       }

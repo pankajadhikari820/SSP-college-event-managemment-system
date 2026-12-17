@@ -93,7 +93,7 @@ export function HomePage() {
               </div>
               <div>
                 <p className="font-semibold text-[#241F5D]">Rotating QR + GPS</p>
-                <p className="text-[#71717A] mt-0.5">30s signed venue check-in</p>
+                <p className="text-[#71717A] mt-0.5">10s signed venue check-in</p>
               </div>
               <div>
                 <p className="font-semibold text-[#241F5D]">Public Verification</p>

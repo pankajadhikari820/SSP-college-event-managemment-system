@@ -107,7 +107,7 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(attendanceBlock).toContain('.data.targetId == incoming().targetId');
     expect(attendanceBlock).toContain('incoming().gpsAccuracyMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.maxGpsAccuracyMeters');
     expect(attendanceBlock).toContain('incoming().distanceMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.venue.radiusMeters');
-    expect(attendanceBlock).toContain('(isAdmin() || isClubCoordinator(incoming().clubId) || incoming().uid != request.auth.uid)');
+    expect(attendanceBlock).toContain('(isAdmin() || (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) || incoming().uid != request.auth.uid)');
   });
 
   it('protects certificates against unapproved events, workflow bypass, self-verification, and requires atomic publicCertificates sync', () => {
@@ -155,5 +155,35 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(getMatchBlock('certificates')).toContain('allow delete: if false;');
     expect(getMatchBlock('publicCertificates')).toContain('allow delete: if false;');
     expect(getMatchBlock('attendance')).toContain('allow update, delete: if false;');
+  });
+
+  it('allows active users to get their own composite-ID docs even when resource == null without exposing others', () => {
+    expect(rulesContent).toContain('function isOwnSuffixedId(id)');
+
+    for (const col of ['memberships', 'registrations', 'attendance']) {
+      const block = getMatchBlock(col);
+      expect(block).toContain('(resource == null && isActiveUser() && isOwnSuffixedId(');
+      expect(block).toContain('(resource != null && (');
+    }
+
+    const certBlock = getMatchBlock('certificates');
+    expect(certBlock).toContain(
+      "(resource == null && isActiveUser() && certificateId.matches('^[a-zA-Z0-9_\\\\-]+_' + request.auth.uid + '_(participation|volunteer|winner|runner-up|achievement|custom)$'))",
+    );
+    expect(certBlock).toContain('(resource != null && (');
+  });
+
+  it('guards clubId accesses with hasStringClubId and sameOptionalClubId so college events with missing or null clubId can be updated/cancelled safely', () => {
+    expect(rulesContent).toContain('function hasStringClubId(d)');
+    expect(rulesContent).toContain('function sameOptionalClubId(a, b)');
+
+    for (const col of ['events', 'registrations', 'attendanceSessions', 'certificates']) {
+      const block = getMatchBlock(col);
+      expect(block).toContain('hasStringClubId(');
+      expect(block).toContain('sameOptionalClubId(incoming(), existing())');
+    }
+
+    const attBlock = getMatchBlock('attendance');
+    expect(attBlock).toContain('hasStringClubId(');
   });
 });

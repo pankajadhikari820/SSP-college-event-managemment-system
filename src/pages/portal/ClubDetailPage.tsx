@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -10,6 +10,7 @@ import {
   Mail,
   MapPin,
   Plus,
+  QrCode,
   RefreshCw,
   ShieldOff,
   UserCheck,
@@ -49,6 +50,7 @@ import {
 
 export function ClubDetailPage() {
   const { clubId } = useParams<{ clubId: string }>();
+  const navigate = useNavigate();
   const { me } = useAuth();
   const queryClient = useQueryClient();
   const role = me?.profile.role ?? 'student';
@@ -96,6 +98,7 @@ export function ClubDetailPage() {
   const myPerms = myMembership?.status === 'approved' ? myMembership.permissions : [];
   const canManageMembers = role === 'admin' || isCoord || myPerms.includes('manage_members');
   const canReadMembers = canManageMembers || myPerms.includes('view_reports');
+  const canTakeAttendance = role === 'admin' || isCoord || myPerms.includes('take_attendance');
   const canRequestPractice =
     role === 'admin' || isCoord || myPerms.includes('manage_events') || myPerms.includes('take_attendance');
 
@@ -916,6 +919,19 @@ export function ClubDetailPage() {
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {canTakeAttendance && ps.status === 'approved' && (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              navigate(
+                                `/portal/attendance?take=PRACTICE&targetId=${encodeURIComponent(ps.id)}`,
+                              )
+                            }
+                          >
+                            <QrCode className="w-4 h-4 shrink-0" />
+                            Take Attendance
+                          </Button>
+                        )}
                         {canRequestPractice && ps.status !== 'cancelled' && (
                           <Button
                             size="sm"

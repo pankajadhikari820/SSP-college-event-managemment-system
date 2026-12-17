@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -12,6 +12,7 @@ import {
   Download,
   MapPin,
   Plus,
+  QrCode,
   Search,
   Star,
   Trash2,
@@ -71,6 +72,7 @@ function fromIstLocalInput(localStr: string): string {
 
 export function EventsPage() {
   const { me } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const role = me?.profile.role ?? 'student';
@@ -210,30 +212,48 @@ export function EventsPage() {
   const activeEvent = deepEventQuery.data?.event ?? selectedEvent;
   const myRegistration = deepEventQuery.data?.myRegistration ?? null;
 
-  const canManageSelected = useMemo(() => {
-    if (!activeEvent) return false;
-    if (role === 'admin') return true;
-    const club = (clubsQuery.data?.clubs ?? []).find((c) => c.id === activeEvent.clubId);
-    if (role === 'teacher' && club?.facultyCoordinatorUid === myUid) return true;
-    return Boolean(
-      activeEvent.clubId &&
-        (me?.workspaces ?? []).some(
-          (w) =>
-            w.clubId === activeEvent.clubId &&
-            (w.permissions.includes('manage_events') || w.permissions.includes('view_reports')),
-        ),
-    );
-  }, [activeEvent, role, clubsQuery.data, myUid, me?.workspaces]);
-
   const isFacultyCoordForSelected = useMemo(() => {
     if (!activeEvent?.clubId || role !== 'teacher') return false;
     const club = (clubsQuery.data?.clubs ?? []).find((c) => c.id === activeEvent.clubId);
     return club?.facultyCoordinatorUid === myUid;
   }, [activeEvent, role, clubsQuery.data, myUid]);
 
+  const canManageSelected = useMemo(() => {
+    if (!activeEvent) return false;
+    if (role === 'admin' || isFacultyCoordForSelected) return true;
+    return Boolean(
+      activeEvent.clubId &&
+        (me?.workspaces ?? []).some(
+          (w) => w.clubId === activeEvent.clubId && w.permissions.includes('manage_events'),
+        ),
+    );
+  }, [activeEvent, role, isFacultyCoordForSelected, me?.workspaces]);
+
+  const canTakeAttendanceSelected = useMemo(() => {
+    if (!activeEvent) return false;
+    if (role === 'admin' || isFacultyCoordForSelected) return true;
+    return Boolean(
+      activeEvent.clubId &&
+        (me?.workspaces ?? []).some(
+          (w) => w.clubId === activeEvent.clubId && w.permissions.includes('take_attendance'),
+        ),
+    );
+  }, [activeEvent, role, isFacultyCoordForSelected, me?.workspaces]);
+
+  const canViewRosterSelected = useMemo(() => {
+    if (!activeEvent) return false;
+    if (canManageSelected || canTakeAttendanceSelected) return true;
+    return Boolean(
+      activeEvent.clubId &&
+        (me?.workspaces ?? []).some(
+          (w) => w.clubId === activeEvent.clubId && w.permissions.includes('view_reports'),
+        ),
+    );
+  }, [activeEvent, canManageSelected, canTakeAttendanceSelected, me?.workspaces]);
+
   const regsQuery = useQuery({
     queryKey: ['portal-event-regs', activeEvent?.id],
-    enabled: Boolean(activeEvent && canManageSelected && drawerTab === 'registrations'),
+    enabled: Boolean(activeEvent && canViewRosterSelected && drawerTab === 'registrations'),
     queryFn: () =>
       apiFetch<{ registrations: EventRegistration[] }>(`/api/events/${activeEvent!.id}/registrations`),
   });
@@ -819,7 +839,10 @@ export function EventsPage() {
               )}
 
               {/* Server-Enforced Transition Controls */}
-              {(canManageSelected || isFacultyCoordForSelected || role === 'admin') && (
+              {(canManageSelected ||
+                canTakeAttendanceSelected ||
+                isFacultyCoordForSelected ||
+                role === 'admin') && (
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E7E5EC]">
                   {canManageSelected &&
                     (activeEvent.status === 'draft' ||
@@ -920,6 +943,20 @@ export function EventsPage() {
                       </span>
                     )}
 
+                  {canTakeAttendanceSelected && activeEvent.status === 'ongoing' && (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        navigate(
+                          `/portal/attendance?take=EVENT&targetId=${encodeURIComponent(activeEvent.id)}`,
+                        )
+                      }
+                    >
+                      <QrCode className="w-4 h-4 shrink-0" />
+                      Take Attendance
+                    </Button>
+                  )}
+
                   {canManageSelected && activeEvent.status === 'published' && (
                     <Button
                       size="sm"
@@ -976,7 +1013,7 @@ export function EventsPage() {
               >
                 Overview &amp; Registration
               </button>
-              {canManageSelected && (
+              {canViewRosterSelected && (
                 <button
                   type="button"
                   onClick={() => setDrawerTab('registrations')}
@@ -1053,12 +1090,15 @@ export function EventsPage() {
                 </div>
 
                 <div>
-                  <FieldLabel>Venue &amp; Geofence ({activeEvent.venue.name})</FieldLabel>
+                  <FieldLabel>Event Venue ({activeEvent.venue.name})</FieldLabel>
                   <VenueMap
                     lat={activeEvent.venue.lat}
                     lng={activeEvent.venue.lng}
-                    radiusMeters={activeEvent.venue.radiusMeters}
                     venueLabel={activeEvent.venue.name}
+                    interactive={false}
+                    showUserLocation={false}
+                    showGeofence={false}
+                    autoLocateOnMount={false}
                     heightClass="h-44"
                   />
                 </div>
@@ -1233,7 +1273,7 @@ export function EventsPage() {
             )}
 
             {/* Tab 2: Registrations & Participation Submission (Organizer/Coordinator/Admin) */}
-            {drawerTab === 'registrations' && canManageSelected && (
+            {drawerTab === 'registrations' && canViewRosterSelected && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-[#52525B] tabular-nums">

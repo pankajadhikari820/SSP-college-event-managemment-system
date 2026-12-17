@@ -1040,4 +1040,225 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     expect(appState.primaryUser?.uid).toBe('admin_1');
     expect(appState.secondaryUser).toBeNull();
   });
+
+  it('rotates QR every 10 seconds, accepting current and previous 10s slots while rejecting 2-slot-old tokens', async () => {
+    expect(QR_SLOT_MS).toBe(10_000);
+    const now = 1_780_000_005_000;
+    const sessionId = 'att_sess_10s';
+    const secret = '0123456789abcdef0123456789abcdef';
+
+    const currentToken = await deriveAttendanceQrToken(sessionId, secret, now);
+    const prevSlotToken = await deriveAttendanceQrToken(sessionId, secret, now - QR_SLOT_MS);
+    const twoSlotsOldToken = await deriveAttendanceQrToken(sessionId, secret, now - QR_SLOT_MS * 2);
+    const futureSlotToken = await deriveAttendanceQrToken(sessionId, secret, now + QR_SLOT_MS);
+
+    expect(parseAttendanceQrPayload(currentToken.payload, now)).toMatchObject({
+      valid: true,
+      sessionId,
+      slot: currentToken.slot,
+    });
+    expect(parseAttendanceQrPayload(prevSlotToken.payload, now)).toMatchObject({
+      valid: true,
+      sessionId,
+      slot: prevSlotToken.slot,
+    });
+
+    const expiredCheck = parseAttendanceQrPayload(twoSlotsOldToken.payload, now);
+    expect(expiredCheck.valid).toBe(false);
+
+    const futureCheck = parseAttendanceQrPayload(futureSlotToken.payload, now);
+    expect(futureCheck.valid).toBe(false);
+  });
+
+  it('supports student registration on first visit (missing reg doc), re-registration after cancel, and event cancellation across college and club roles', async () => {
+    seedAccount('admin_1', 'admin', 'SSP Head');
+    seedAccount('teacher_coord', 'teacher', 'Dr. Coord');
+    seedAccount('teacher_other', 'teacher', 'Dr. Other');
+    seedAccount('officer_1', 'student', 'Club Officer', 'SSP24001');
+    seedAccount('student_reg', 'student', 'Reg Student', 'SSP24002');
+    seedAccount('student_plain', 'student', 'Plain Student', 'SSP24003');
+
+    const now = Date.now();
+    // Create club with teacher_coord and officer_1 (manage_events)
+    const clubRes = await callClientApi('POST', '/api/clubs', 'admin_1', {
+      name: 'AI Guild',
+      category: 'Technical',
+      description: 'Campus AI club for workshops and hackathons.',
+      rules: 'Respect lab guidelines.',
+      contactEmail: 'aiguild@ssp.edu.in',
+      visibility: 'public',
+      capacity: 100,
+      facultyCoordinatorUid: 'teacher_coord',
+    });
+    expect(clubRes.status).toBe(201);
+    const clubId = (clubRes.data.club as { id: string }).id;
+
+    ensureCol('memberships').set(`${clubId}_officer_1`, {
+      id: `${clubId}_officer_1`,
+      clubId,
+      clubName: 'AI Guild',
+      uid: 'officer_1',
+      status: 'approved',
+      positionId: 'pos_ev',
+      positionTitle: 'Event Lead',
+      permissions: ['manage_events'],
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      createdBy: 'admin_1',
+    });
+
+    // 1. College event WITHOUT clubId property at all (simulates legacy/missing clubId doc)
+    const collegeEvId = 'college_legacy_ev_1';
+    ensureCol('events').set(collegeEvId, {
+      id: collegeEvId,
+      type: 'college',
+      title: 'Legacy College Orientation',
+      description: 'Orientation event without clubId property on document.',
+      category: 'Seminar',
+      venue: { name: 'Main Hall', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+      startAt: new Date(now + 86_400_000).toISOString(),
+      endAt: new Date(now + 90_000_000).toISOString(),
+      registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+      registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+      capacity: 50,
+      registeredCount: 0,
+      waitlistCount: 0,
+      eligibility: 'All SSP Students',
+      participationMode: 'individual',
+      minTeamSize: 1,
+      maxTeamSize: 1,
+      customQuestions: [],
+      organizers: ['admin_1'],
+      organizerNames: ['SSP Head'],
+      visibility: 'public',
+      status: 'published',
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      createdBy: 'admin_1',
+    });
+
+    // First-time student detail fetch when registrations/{eventId_uid} does not exist yet
+    const detailBeforeReg = await callClientApi('GET', `/api/events/${collegeEvId}`, 'student_reg');
+    expect(detailBeforeReg.status).toBe(200);
+    expect(detailBeforeReg.data.myRegistration).toBeNull();
+
+    // Register -> Cancel -> Re-register on the same composite registration doc
+    const firstReg = await callClientApi('POST', `/api/events/${collegeEvId}/register`, 'student_reg', {});
+    expect(firstReg.status).toBe(201);
+    expect((firstReg.data.registration as { status: string }).status).toBe('registered');
+
+    const cancelReg = await callClientApi(
+      'POST',
+      `/api/events/${collegeEvId}/cancel-registration`,
+      'student_reg',
+      {},
+    );
+    expect(cancelReg.status).toBe(201);
+
+    const reReg = await callClientApi('POST', `/api/events/${collegeEvId}/register`, 'student_reg', {});
+    expect(reReg.status).toBe(201);
+    expect((reReg.data.registration as { status: string }).status).toBe('registered');
+
+    // Admin cancels the college event (missing clubId) with undefined note -> audit log stores null
+    const adminCancelCollege = await callClientApi(
+      'POST',
+      `/api/events/${collegeEvId}/transition`,
+      'admin_1',
+      { action: 'cancel' },
+    );
+    expect(adminCancelCollege.status).toBe(201);
+    expect((adminCancelCollege.data.event as { status: string }).status).toBe('cancelled');
+
+    const cancelAudits = Array.from(ensureCol('auditLogs').values()).filter(
+      (a) => a.action === 'event_cancel' && a.targetId === collegeEvId,
+    );
+    expect(cancelAudits).toHaveLength(1);
+    expect((cancelAudits[0].details as { note: unknown }).note).not.toBeUndefined();
+
+    // 2. Club event cancellation tests: Admin, Faculty Coordinator, and manage_events Officer
+    const createClubEvent = async (title: string) => {
+      const evRes = await callClientApi('POST', '/api/events', 'officer_1', {
+        type: 'club',
+        clubId,
+        title,
+        description: 'Club workshop event used to verify cancellation across roles.',
+        category: 'Workshop',
+        venue: { name: 'Lab 2', lat: 18.5204, lng: 73.8567, radiusMeters: 100 },
+        startAt: new Date(now + 86_400_000).toISOString(),
+        endAt: new Date(now + 90_000_000).toISOString(),
+        registrationOpenAt: new Date(now - 3_600_000).toISOString(),
+        registrationCloseAt: new Date(now + 43_200_000).toISOString(),
+        capacity: 40,
+        eligibility: 'All SSP Students',
+        participationMode: 'individual',
+        minTeamSize: 1,
+        maxTeamSize: 1,
+        customQuestions: [],
+        visibility: 'public',
+      });
+      expect(evRes.status).toBe(201);
+      const id = (evRes.data.event as { id: string }).id;
+      await callClientApi('POST', `/api/events/${id}/transition`, 'officer_1', { action: 'submit' });
+      await callClientApi('POST', `/api/events/${id}/transition`, 'teacher_coord', {
+        action: 'faculty_approve',
+      });
+      await callClientApi('POST', `/api/events/${id}/transition`, 'admin_1', {
+        action: 'admin_approve',
+      });
+      return id;
+    };
+
+    const clubEvForAdmin = await createClubEvent('AI Workshop A');
+    const clubEvForCoord = await createClubEvent('AI Workshop B');
+    const clubEvForOfficer = await createClubEvent('AI Workshop C');
+
+    // Register student_reg on clubEvForCoord so notifications are tested too
+    const clubReg = await callClientApi('POST', `/api/events/${clubEvForCoord}/register`, 'student_reg', {});
+    expect(clubReg.status).toBe(201);
+
+    // Non-coordinator teacher and plain student cannot cancel
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${clubEvForCoord}/transition`, 'teacher_other', {
+          action: 'cancel',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${clubEvForCoord}/transition`, 'student_plain', {
+          action: 'cancel',
+        })
+      ).status,
+    ).toBe(403);
+
+    // Admin cancels club event
+    expect(
+      (
+        await callClientApi('POST', `/api/events/${clubEvForAdmin}/transition`, 'admin_1', {
+          action: 'cancel',
+        })
+      ).status,
+    ).toBe(201);
+
+    // Faculty coordinator cancels club event (and notifies registered student)
+    const coordCancel = await callClientApi(
+      'POST',
+      `/api/events/${clubEvForCoord}/transition`,
+      'teacher_coord',
+      { action: 'cancel', note: 'Speaker rescheduled' },
+    );
+    expect(coordCancel.status).toBe(201);
+    expect((coordCancel.data.event as { status: string }).status).toBe('cancelled');
+
+    // Officer with manage_events cancels club event
+    const officerCancel = await callClientApi(
+      'POST',
+      `/api/events/${clubEvForOfficer}/transition`,
+      'officer_1',
+      { action: 'cancel' },
+    );
+    expect(officerCancel.status).toBe(201);
+    expect((officerCancel.data.event as { status: string }).status).toBe('cancelled');
+  });
 });

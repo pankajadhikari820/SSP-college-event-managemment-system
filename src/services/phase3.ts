@@ -454,7 +454,7 @@ export async function handlePhase3Routes(
         throw new ServiceError('Not authorized to submit certificates for this event.', 403);
       }
 
-      // Build recipient snapshot lookup from event registrations (+ club memberships)
+      // Build recipient snapshot lookup from event registrations (+ existing certificates to avoid missing-doc gets)
       const regQ = ev.clubId
         ? query(
             collection(db, 'registrations'),
@@ -463,12 +463,25 @@ export async function handlePhase3Routes(
             limit(500),
           )
         : query(collection(db, 'registrations'), where('eventId', '==', ev.id), limit(500));
-      const regSnap = await getDocs(regQ);
+      const existingCertQ = ev.clubId
+        ? query(
+            collection(db, 'certificates'),
+            where('clubId', '==', ev.clubId),
+            where('eventId', '==', ev.id),
+            limit(500),
+          )
+        : query(collection(db, 'certificates'), where('eventId', '==', ev.id), limit(500));
+
+      const [regSnap, existingCertSnap] = await Promise.all([
+        getDocs(regQ),
+        getDocs(existingCertQ),
+      ]);
       const recipientMap = new Map<string, { name: string; studentId?: string | null }>();
       for (const d of regSnap.docs) {
         const reg = d.data() as EventRegistration;
         if (reg.student) recipientMap.set(reg.uid, reg.student);
       }
+      const existingCertIds = new Set<string>(existingCertSnap.docs.map((d) => d.id));
 
       const created: CertificateRecord[] = [];
       const skipped: Array<{ uid: string; reason: string }> = [];
@@ -477,11 +490,11 @@ export async function handlePhase3Routes(
       for (const entry of parsed.data.entries) {
         const certId = `${ev.id}_${entry.uid}_${entry.type}`;
         const certRef = doc(db, 'certificates', certId);
-        const existingSnap = await getDoc(certRef);
-        if (existingSnap.exists()) {
+        if (existingCertIds.has(certId)) {
           skipped.push({ uid: entry.uid, reason: 'Duplicate certificate for event/student/type' });
           continue;
         }
+        existingCertIds.add(certId);
 
         let recipient = recipientMap.get(entry.uid);
         if (!recipient && (actor.profile.role === 'admin' || actor.profile.role === 'teacher')) {
@@ -527,11 +540,15 @@ export async function handlePhase3Routes(
           createdAt: nowIso,
           updatedAt: nowIso,
         };
-        await setDoc(certRef, {
-          ...cert,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await setDoc(certRef, {
+            ...cert,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `certificates/${certId}`);
+        }
         created.push(cert);
       }
 

@@ -19,6 +19,28 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isOwnSuffixedId(id) {
+      return isSignedIn()
+        && id is string
+        && id.size() > request.auth.uid.size() + 1
+        && id[id.size() - request.auth.uid.size() - 1 : id.size()] == ('_' + request.auth.uid);
+    }
+
+    function hasStringClubId(d) {
+      return 'clubId' in d && d.clubId is string;
+    }
+
+    function sameOptionalClubId(a, b) {
+      return (
+        (!('clubId' in a) || a.clubId == null) &&
+        (!('clubId' in b) || b.clubId == null)
+      ) || (
+        'clubId' in a &&
+        'clubId' in b &&
+        a.clubId == b.clubId
+      );
+    }
+
     function isValidJoinCode(code) {
       return code is string && code.size() == 14 && code.matches('^SSP-[A-Z0-9]{3}-[A-Z0-9]{6}$');
     }
@@ -699,10 +721,12 @@ service cloud.firestore {
     // Clubs: public visibility readable openly; campus_only readable by active users; Admin edits; coordinator/manage_members updates memberCount atomically
     match /clubs/{clubId} {
       allow get: if isValidId(clubId) && (
-        (existing().visibility == 'public' && existing().archived == false) ||
         isAdmin() ||
-        (isTeacher() && existing().facultyCoordinatorUid == request.auth.uid) ||
-        isStudent()
+        isStudent() ||
+        (resource != null && (
+          (existing().visibility == 'public' && existing().archived == false) ||
+          (isTeacher() && existing().facultyCoordinatorUid == request.auth.uid)
+        ))
       );
       allow list: if (resource.data.visibility == 'public' && resource.data.archived == false)
         || isAdmin()
@@ -766,7 +790,7 @@ service cloud.firestore {
 
     // Media (WebP < 150 KB, one doc per image)
     match /media/{mediaId} {
-      allow get: if isValidId(mediaId) && (existing().isPublic == true || isActiveUser());
+      allow get: if isValidId(mediaId) && (isActiveUser() || (resource != null && existing().isPublic == true));
       allow list: if isAdmin();
       allow create: if isValidId(mediaId)
         && isValidMedia(incoming())
@@ -781,20 +805,23 @@ service cloud.firestore {
     match /memberships/{membershipId} {
       allow get: if isValidCompositeId(membershipId) && (
         isAdmin() ||
-        (isActiveUser() && existing().uid == request.auth.uid) ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'manage_members') ||
-        hasClubPermission(existing().clubId, 'view_reports') ||
-        hasClubPermission(existing().clubId, 'take_attendance') ||
-        hasClubPermission(existing().clubId, 'manage_events')
+        (resource == null && isActiveUser() && isOwnSuffixedId(membershipId)) ||
+        (resource != null && (
+          (isActiveUser() && existing().uid == request.auth.uid) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_members')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'view_reports')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
+        ))
       );
       allow list: if isAdmin()
         || (isActiveUser() && resource.data.uid == request.auth.uid)
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'manage_members')
-        || hasClubPermission(resource.data.clubId, 'view_reports')
-        || hasClubPermission(resource.data.clubId, 'take_attendance')
-        || hasClubPermission(resource.data.clubId, 'manage_events');
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'manage_members'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'view_reports'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'take_attendance'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'manage_events'));
       allow create: if isValidCompositeId(membershipId)
         && isValidMembership(incoming())
         && membershipId == incoming().clubId + '_' + incoming().uid
@@ -882,14 +909,16 @@ service cloud.firestore {
     match /positionAssignments/{assignmentId} {
       allow get: if isValidId(assignmentId) && (
         isAdmin() ||
-        (isActiveUser() && existing().uid == request.auth.uid) ||
-        isClubCoordinator(existing().clubId) ||
-        hasApprovedMembership(existing().clubId)
+        (resource != null && (
+          (isActiveUser() && existing().uid == request.auth.uid) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasApprovedMembership(existing().clubId))
+        ))
       );
       allow list: if isAdmin()
         || (isActiveUser() && resource.data.uid == request.auth.uid)
-        || isClubCoordinator(resource.data.clubId)
-        || hasApprovedMembership(resource.data.clubId);
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasApprovedMembership(resource.data.clubId));
       allow create: if isValidId(assignmentId)
         && isValidPositionAssignment(incoming())
         && incoming().id == assignmentId
@@ -913,12 +942,14 @@ service cloud.firestore {
     match /facultyAssignments/{assignmentId} {
       allow get: if isValidId(assignmentId) && (
         isAdmin() ||
-        isClubCoordinator(existing().clubId) ||
-        hasApprovedMembership(existing().clubId)
+        (resource != null && (
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasApprovedMembership(existing().clubId))
+        ))
       );
       allow list: if isAdmin()
-        || isClubCoordinator(resource.data.clubId)
-        || hasApprovedMembership(resource.data.clubId);
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasApprovedMembership(resource.data.clubId));
       allow create: if isValidId(assignmentId)
         && isValidFacultyAssignment(incoming())
         && incoming().id == assignmentId
@@ -938,20 +969,22 @@ service cloud.firestore {
     // Events: public read for published/ongoing/completed public events; state transitions & no-self-approval enforced by rules
     match /events/{eventId} {
       allow get: if isValidId(eventId) && (
-        (existing().visibility == 'public' && existing().status in ['published', 'ongoing', 'completed']) ||
         isAdmin() ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'manage_events') ||
-        hasClubPermission(existing().clubId, 'take_attendance') ||
-        (isActiveUser() && existing().status in ['published', 'ongoing', 'completed']) ||
-        (isActiveUser() && existing().createdBy == request.auth.uid)
+        (resource != null && (
+          (existing().visibility == 'public' && existing().status in ['published', 'ongoing', 'completed']) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance')) ||
+          (isActiveUser() && existing().status in ['published', 'ongoing', 'completed']) ||
+          (isActiveUser() && existing().createdBy == request.auth.uid)
+        ))
       );
       allow list: if (resource.data.visibility == 'public' && resource.data.status in ['published', 'ongoing', 'completed'])
         || isAdmin()
         || (isActiveUser() && resource.data.status in ['published', 'ongoing', 'completed'])
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'manage_events')
-        || hasClubPermission(resource.data.clubId, 'take_attendance')
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'manage_events'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'take_attendance'))
         || (isActiveUser() && resource.data.createdBy == request.auth.uid);
       allow create: if isValidId(eventId)
         && isValidEvent(incoming())
@@ -975,14 +1008,18 @@ service cloud.firestore {
         && isValidEvent(incoming())
         && incoming().id == existing().id
         && incoming().type == existing().type
-        && incoming().clubId == existing().clubId
+        && sameOptionalClubId(incoming(), existing())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           // Action 1: Admin/Coordinator/manage_events edits non-terminal event fields (status unchanged)
           (
-            (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_events'))
+            (
+              isAdmin() ||
+              (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+              (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
+            )
             && !(existing().status in ['completed', 'cancelled'])
             && incoming().status == existing().status
             && incoming().registeredCount == existing().registeredCount
@@ -990,7 +1027,11 @@ service cloud.firestore {
           ) ||
           // Action 2: Submit draft/changes_requested to pending_faculty (or published for admin college events)
           (
-            (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_events'))
+            (
+              isAdmin() ||
+              (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+              (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
+            )
             && existing().status in ['draft', 'changes_requested']
             && (
               (existing().type == 'college' && isAdmin() && incoming().status == 'published') ||
@@ -1000,7 +1041,7 @@ service cloud.firestore {
           ) ||
           // Action 3: Faculty Coordinator or Admin approves / requests changes / rejects (NO SELF-APPROVAL)
           (
-            (isAdmin() || isClubCoordinator(existing().clubId))
+            (isAdmin() || (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)))
             && existing().createdBy != request.auth.uid
             && existing().status in ['pending_faculty', 'pending_admin']
             && incoming().status in ['pending_admin', 'published', 'changes_requested', 'rejected']
@@ -1008,7 +1049,11 @@ service cloud.firestore {
           ) ||
           // Action 4: Mark ongoing / completed / cancelled or participationSubmitted
           (
-            (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_events'))
+            (
+              isAdmin() ||
+              (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+              (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'participationSubmitted', 'updatedAt'])
             && (
               (incoming().status == existing().status) ||
@@ -1037,18 +1082,21 @@ service cloud.firestore {
     match /registrations/{registrationId} {
       allow get: if isValidCompositeId(registrationId) && (
         isAdmin() ||
-        (isActiveUser() && existing().uid == request.auth.uid) ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'manage_events') ||
-        hasClubPermission(existing().clubId, 'take_attendance') ||
-        hasClubPermission(existing().clubId, 'view_reports')
+        (resource == null && isActiveUser() && isOwnSuffixedId(registrationId)) ||
+        (resource != null && (
+          (isActiveUser() && existing().uid == request.auth.uid) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'view_reports'))
+        ))
       );
       allow list: if isAdmin()
         || (isActiveUser() && resource.data.uid == request.auth.uid)
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'manage_events')
-        || hasClubPermission(resource.data.clubId, 'take_attendance')
-        || hasClubPermission(resource.data.clubId, 'view_reports');
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'manage_events'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'take_attendance'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'view_reports'));
       allow create: if isValidCompositeId(registrationId)
         && isValidRegistration(incoming())
         && registrationId == incoming().eventId + '_' + incoming().uid
@@ -1065,6 +1113,7 @@ service cloud.firestore {
         && isValidRegistration(incoming())
         && incoming().id == existing().id
         && incoming().eventId == existing().eventId
+        && sameOptionalClubId(incoming(), existing())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().createdBy == existing().createdBy
@@ -1086,6 +1135,10 @@ service cloud.firestore {
             && incoming().status in ['registered', 'waitlisted']
             && incoming().verifiedParticipation == false
             && get(/databases/$(database)/documents/events/$(existing().eventId)).data.status == 'published'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'confirmationId', 'status', 'teamId', 'teamName', 'teamMembers',
+              'answers', 'waitlistPosition', 'verifiedParticipation', 'student', 'updatedAt'
+            ])
           ) ||
           // Atomic FIFO promotion of waitlisted peer when current user cancels their confirmed seat
           (
@@ -1106,7 +1159,11 @@ service cloud.firestore {
           ) ||
           // Organizer / Coordinator / Admin marks verified participation
           (
-            (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_events'))
+            (
+              isAdmin() ||
+              (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+              (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events'))
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly(['verifiedParticipation', 'updatedAt'])
           )
         );
@@ -1154,7 +1211,7 @@ service cloud.firestore {
     match /teams/{teamId} {
       allow get: if isValidId(teamId) && (
         isAdmin() ||
-        (isActiveUser() && existing().leaderUid == request.auth.uid)
+        (resource != null && isActiveUser() && existing().leaderUid == request.auth.uid)
       );
       allow list: if isAdmin() || (isActiveUser() && resource.data.leaderUid == request.auth.uid);
       allow create: if isValidId(teamId)
@@ -1206,11 +1263,20 @@ service cloud.firestore {
 
     // Attendance Sessions & Organizer-only QR Secrets
     match /attendanceSessions/{sessionId} {
-      allow get, list: if isAdmin()
+      allow get: if isValidId(sessionId) && (
+        isAdmin() ||
+        (resource != null && (
+          (isActiveUser() && existing().active == true) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'view_reports'))
+        ))
+      );
+      allow list: if isAdmin()
         || (isActiveUser() && resource.data.active == true)
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'take_attendance')
-        || hasClubPermission(resource.data.clubId, 'view_reports');
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'take_attendance'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'view_reports'));
       allow create: if isValidId(sessionId)
         && isValidAttendanceSession(incoming())
         && incoming().id == sessionId
@@ -1237,19 +1303,23 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          isClubCoordinator(incoming().clubId) ||
-          hasClubPermission(incoming().clubId, 'take_attendance')
+          (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) ||
+          (hasStringClubId(incoming()) && hasClubPermission(incoming().clubId, 'take_attendance'))
         );
       allow update: if isValidId(sessionId)
         && isValidAttendanceSession(incoming())
         && incoming().id == existing().id
         && incoming().type == existing().type
         && incoming().targetId == existing().targetId
-        && incoming().clubId == existing().clubId
+        && sameOptionalClubId(incoming(), existing())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'take_attendance'))
+        && (
+          isAdmin() ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance'))
+        )
         && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'closedAt', 'activeSlot', 'activeTokenHash', 'previousSlot', 'previousTokenHash', 'updatedAt']);
       allow delete: if false;
     }
@@ -1257,8 +1327,10 @@ service cloud.firestore {
     match /attendanceQrSecrets/{sessionId} {
       allow get: if isValidId(sessionId) && (
         isAdmin() ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'take_attendance')
+        (resource != null && (
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance'))
+        ))
       );
       allow list: if isAdmin();
       allow create: if isValidId(sessionId)
@@ -1267,7 +1339,11 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/attendanceSessions/$(sessionId))
-        && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'take_attendance'));
+        && (
+          isAdmin() ||
+          (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) ||
+          (hasStringClubId(incoming()) && hasClubPermission(incoming().clubId, 'take_attendance'))
+        );
       allow update, delete: if false;
     }
 
@@ -1275,16 +1351,19 @@ service cloud.firestore {
     match /attendance/{attendanceId} {
       allow get: if isValidCompositeId(attendanceId) && (
         isAdmin() ||
-        (isActiveUser() && existing().uid == request.auth.uid) ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'take_attendance') ||
-        hasClubPermission(existing().clubId, 'view_reports')
+        (resource == null && isActiveUser() && isOwnSuffixedId(attendanceId)) ||
+        (resource != null && (
+          (isActiveUser() && existing().uid == request.auth.uid) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'take_attendance')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'view_reports'))
+        ))
       );
       allow list: if isAdmin()
         || (isActiveUser() && resource.data.uid == request.auth.uid)
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'take_attendance')
-        || hasClubPermission(resource.data.clubId, 'view_reports');
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'take_attendance'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'view_reports'));
       allow create: if isValidCompositeId(attendanceId)
         && isValidAttendance(incoming())
         && attendanceId == incoming().sessionId + '_' + incoming().uid
@@ -1351,8 +1430,12 @@ service cloud.firestore {
           ) ||
           // Organizer / Coordinator / Admin manual correction (requires reason; student officers cannot self-mark)
           (
-            (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'take_attendance'))
-            && (isAdmin() || isClubCoordinator(incoming().clubId) || incoming().uid != request.auth.uid)
+            (
+              isAdmin() ||
+              (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) ||
+              (hasStringClubId(incoming()) && hasClubPermission(incoming().clubId, 'take_attendance'))
+            )
+            && (isAdmin() || (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) || incoming().uid != request.auth.uid)
             && incoming().markedBy == request.auth.uid
             && incoming().method == 'manual_correction'
             && 'manualReason' in incoming()
@@ -1366,16 +1449,19 @@ service cloud.firestore {
     match /certificates/{certificateId} {
       allow get: if isValidCompositeId(certificateId) && (
         isAdmin() ||
-        (isActiveUser() && existing().uid == request.auth.uid) ||
-        isClubCoordinator(existing().clubId) ||
-        hasClubPermission(existing().clubId, 'manage_events') ||
-        hasClubPermission(existing().clubId, 'view_reports')
+        (resource == null && isActiveUser() && certificateId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '_(participation|volunteer|winner|runner-up|achievement|custom)$')) ||
+        (resource != null && (
+          (isActiveUser() && existing().uid == request.auth.uid) ||
+          (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'manage_events')) ||
+          (hasStringClubId(existing()) && hasClubPermission(existing().clubId, 'view_reports'))
+        ))
       );
       allow list: if isAdmin()
         || (isActiveUser() && resource.data.uid == request.auth.uid)
-        || isClubCoordinator(resource.data.clubId)
-        || hasClubPermission(resource.data.clubId, 'manage_events')
-        || hasClubPermission(resource.data.clubId, 'view_reports');
+        || (hasStringClubId(resource.data) && isClubCoordinator(resource.data.clubId))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'manage_events'))
+        || (hasStringClubId(resource.data) && hasClubPermission(resource.data.clubId, 'view_reports'));
       allow create: if isValidCompositeId(certificateId)
         && isValidCertificate(incoming())
         && certificateId == incoming().eventId + '_' + incoming().uid + '_' + incoming().type
@@ -1398,13 +1484,17 @@ service cloud.firestore {
         && (!('revokeReason' in incoming()) || incoming().revokeReason == null)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'manage_events'));
+        && (
+          isAdmin() ||
+          (hasStringClubId(incoming()) && isClubCoordinator(incoming().clubId)) ||
+          (hasStringClubId(incoming()) && hasClubPermission(incoming().clubId, 'manage_events'))
+        );
       allow update: if isValidCompositeId(certificateId)
         && isValidCertificate(incoming())
         && incoming().id == existing().id
         && incoming().certificateNumber == existing().certificateNumber
         && incoming().eventId == existing().eventId
-        && incoming().clubId == existing().clubId
+        && sameOptionalClubId(incoming(), existing())
         && incoming().uid == existing().uid
         && incoming().type == existing().type
         && incoming().submittedBy == existing().submittedBy
@@ -1413,7 +1503,7 @@ service cloud.firestore {
         && (
           // Coordinator verifies (no self-verification or verifying own certificate)
           (
-            (isClubCoordinator(existing().clubId) || isAdmin())
+            ((hasStringClubId(existing()) && isClubCoordinator(existing().clubId)) || isAdmin())
             && existing().submittedBy != request.auth.uid
             && existing().uid != request.auth.uid
             && existing().status == 'pending_coordinator'
@@ -1424,7 +1514,7 @@ service cloud.firestore {
           // Admin approves -> issued (no self-approval for club certs; writes publicCertificates atomically)
           (
             isAdmin()
-            && (!(existing().clubId is string) || existing().submittedBy != request.auth.uid)
+            && (!hasStringClubId(existing()) || existing().submittedBy != request.auth.uid)
             && existing().status in ['pending_coordinator', 'pending_admin']
             && incoming().status == 'issued'
             && incoming().approvedBy == request.auth.uid
@@ -1434,7 +1524,7 @@ service cloud.firestore {
           ) ||
           // Coordinator or Admin rejects
           (
-            (isAdmin() || isClubCoordinator(existing().clubId))
+            (isAdmin() || (hasStringClubId(existing()) && isClubCoordinator(existing().clubId)))
             && existing().status in ['pending_coordinator', 'pending_admin']
             && incoming().status == 'rejected'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokeReason', 'updatedAt'])
@@ -1465,7 +1555,7 @@ service cloud.firestore {
 
     // Notifications: recipient reads/marks read; active authenticated actors can emit notifications tied to their own createdBy UID
     match /notifications/{notificationId} {
-      allow get: if isValidId(notificationId) && isActiveUser() && existing().uid == request.auth.uid;
+      allow get: if isValidId(notificationId) && isActiveUser() && (isAdmin() || (resource != null && existing().uid == request.auth.uid));
       allow list: if isActiveUser() && resource.data.uid == request.auth.uid;
       allow create: if isValidId(notificationId)
         && isValidNotification(incoming())
@@ -1486,15 +1576,17 @@ service cloud.firestore {
     // Announcements: published college public; club announcements restricted to club/campus
     match /announcements/{announcementId} {
       allow get: if isValidId(announcementId) && (
-        (existing().scope == 'college' && existing().published == true) ||
         isAdmin() ||
-        (isActiveUser() && existing().scope == 'college') ||
-        (isActiveUser() && existing().scope == 'club' && (isClubCoordinator(existing().clubId) || hasApprovedMembership(existing().clubId)))
+        (resource != null && (
+          (existing().scope == 'college' && existing().published == true) ||
+          (isActiveUser() && existing().scope == 'college') ||
+          (isActiveUser() && existing().scope == 'club' && hasStringClubId(existing()) && (isClubCoordinator(existing().clubId) || hasApprovedMembership(existing().clubId)))
+        ))
       );
       allow list: if (resource.data.scope == 'college' && resource.data.published == true)
         || isAdmin()
         || (isActiveUser() && resource.data.scope == 'college')
-        || (isActiveUser() && resource.data.scope == 'club' && (isClubCoordinator(resource.data.clubId) || hasApprovedMembership(resource.data.clubId)));
+        || (isActiveUser() && resource.data.scope == 'club' && hasStringClubId(resource.data) && (isClubCoordinator(resource.data.clubId) || hasApprovedMembership(resource.data.clubId)));
       allow create: if isValidId(announcementId)
         && isValidAnnouncement(incoming())
         && incoming().id == announcementId
@@ -1503,7 +1595,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (incoming().scope == 'college' && isAdmin()) ||
-          (incoming().scope == 'club' && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'post_announcements')))
+          (incoming().scope == 'club' && hasStringClubId(incoming()) && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'post_announcements')))
         );
       allow update, delete: if false;
     }
@@ -1525,7 +1617,8 @@ service cloud.firestore {
 
     // Gallery (max 10 photos per event enforced by client + UI)
     match /gallery/{photoId} {
-      allow get, list: if resource.data.isPublic == true || isActiveUser();
+      allow get: if isValidId(photoId) && (isActiveUser() || (resource != null && existing().isPublic == true));
+      allow list: if resource.data.isPublic == true || isActiveUser();
       allow create: if isValidId(photoId)
         && isValidGalleryPhoto(incoming())
         && incoming().id == photoId
@@ -1533,8 +1626,13 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && (
           isAdmin() ||
-          isClubCoordinator(get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId) ||
-          hasClubPermission(get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId, 'manage_events')
+          (
+            hasStringClubId(get(/databases/$(database)/documents/events/$(incoming().eventId)).data) &&
+            (
+              isClubCoordinator(get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId) ||
+              hasClubPermission(get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId, 'manage_events')
+            )
+          )
         );
       allow update: if false;
       allow delete: if isValidId(photoId) && isAdmin();

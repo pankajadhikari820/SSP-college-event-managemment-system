@@ -157,13 +157,16 @@ export function EventDetailsPage() {
 
             <Panel className="p-6 space-y-3">
               <h2 className="text-base font-bold text-[#241F5D]">
-                Venue &amp; Geofence ({query.data.event.venue.name})
+                Event Venue ({query.data.event.venue.name})
               </h2>
               <VenueMap
                 lat={query.data.event.venue.lat}
                 lng={query.data.event.venue.lng}
-                radiusMeters={query.data.event.venue.radiusMeters}
                 venueLabel={query.data.event.venue.name}
+                interactive={false}
+                showUserLocation={false}
+                showGeofence={false}
+                autoLocateOnMount={false}
                 heightClass="h-64"
               />
             </Panel>

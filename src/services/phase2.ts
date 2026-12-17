@@ -498,7 +498,12 @@ export async function handlePhase2Routes(
     if (!eventIdCheck.success) throw new ServiceError('Invalid event ID', 400);
     const eventId = eventIdCheck.data;
     const eventRef = doc(db, 'events', eventId);
-    const eventSnap = await getDoc(eventRef);
+    let eventSnap;
+    try {
+      eventSnap = await getDoc(eventRef);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `events/${eventId}`);
+    }
     if (!eventSnap.exists()) throw new ServiceError('Event not found', 404);
     const event = normalizeTimestamps(eventSnap.data() as EventRecord);
 
@@ -510,14 +515,21 @@ export async function handlePhase2Routes(
     const isCoord = Boolean(
       club && actor.profile.role === 'teacher' && club.facultyCoordinatorUid === actor.uid,
     );
-    const officerMem = event.clubId
-      ? await getClubOfficerMembership(event.clubId, actor.uid)
-      : null;
+    const officerMem =
+      event.clubId && actor.profile.role === 'student'
+        ? await getClubOfficerMembership(event.clubId, actor.uid)
+        : null;
     const canManageEvent =
       actor.profile.role === 'admin' || isCoord || hasClubPermission(officerMem, 'manage_events');
 
     if (method === 'GET' && segments.length === 2) {
-      const myRegSnap = await getDoc(doc(db, 'registrations', `${eventId}_${actor.uid}`));
+      const myRegPath = `registrations/${eventId}_${actor.uid}`;
+      let myRegSnap;
+      try {
+        myRegSnap = await getDoc(doc(db, 'registrations', `${eventId}_${actor.uid}`));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, myRegPath);
+      }
       return {
         event,
         myRegistration: myRegSnap.exists() ? normalizeTimestamps(myRegSnap.data()) : null,
@@ -687,7 +699,18 @@ export async function handlePhase2Routes(
               limit(300),
             )
           : query(collection(db, 'registrations'), where('eventId', '==', eventId), limit(300));
-        const regsSnap = await getDocs(regQ);
+        let regsSnap;
+        try {
+          regsSnap = await getDocs(regQ);
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.LIST,
+            event.clubId
+              ? `registrations (clubId=${event.clubId}, eventId=${eventId})`
+              : `registrations (eventId=${eventId})`,
+          );
+        }
         await Promise.all(
           regsSnap.docs
             .map((d) => d.data() as EventRegistration)
@@ -704,15 +727,19 @@ export async function handlePhase2Routes(
         );
       }
 
-      await updateDoc(eventRef, {
-        status: nextStatus,
-        reviewNote: note || event.reviewNote || null,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(eventRef, {
+          status: nextStatus,
+          reviewNote: note || event.reviewNote || null,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+      }
       await writeAuditLog(actor.uid, `event_${action}`, 'event', eventId, {
         from: event.status,
         to: nextStatus,
-        note,
+        note: note ?? null,
       });
       return {
         event: {
@@ -826,12 +853,14 @@ export async function handlePhase2Routes(
       const waitlistRef = doc(db, 'eventWaitlist', regId);
       const studentSnapshot = buildStudentSnapshot(actor.profile);
 
-      const result = await runTransaction(db, async (tx) => {
-        const [regSnap, freshEventSnap, waitSnap] = await Promise.all([
-          tx.get(regRef),
-          tx.get(eventRef),
-          tx.get(waitlistRef),
-        ]);
+      let result: EventRegistration;
+      try {
+        result = await runTransaction(db, async (tx) => {
+          const [regSnap, freshEventSnap, waitSnap] = await Promise.all([
+            tx.get(regRef),
+            tx.get(eventRef),
+            tx.get(waitlistRef),
+          ]);
         if (!freshEventSnap.exists()) throw new ServiceError('Event not found', 404);
         const ev = normalizeTimestamps(freshEventSnap.data() as EventRecord);
         if (ev.status !== 'published') {
@@ -931,7 +960,11 @@ export async function handlePhase2Routes(
         });
 
         return record;
-      });
+        });
+      } catch (err) {
+        if (err instanceof ServiceError) throw err;
+        handleFirestoreError(err, OperationType.WRITE, `registrations/${regId}`);
+      }
 
       await createNotification(
         actor.uid,
@@ -967,12 +1000,14 @@ export async function handlePhase2Routes(
       for (const item of waitlistedSorted) waitlistQueue.enqueue(item);
       const candidate = waitlistQueue.dequeue();
 
-      const promotedUid = await runTransaction(db, async (tx) => {
-        const reads: Array<Promise<unknown>> = [
-          tx.get(regRef),
-          tx.get(eventRef),
-          tx.get(myWaitRef),
-        ];
+      let promotedUid: string | null;
+      try {
+        promotedUid = await runTransaction(db, async (tx) => {
+          const reads: Array<Promise<unknown>> = [
+            tx.get(regRef),
+            tx.get(eventRef),
+            tx.get(myWaitRef),
+          ];
         const candidateRegRef = candidate ? doc(db, 'registrations', candidate.id) : null;
         const candidateWaitRef = candidate ? doc(db, 'eventWaitlist', candidate.id) : null;
         if (candidateRegRef && candidateWaitRef) {
@@ -1044,7 +1079,11 @@ export async function handlePhase2Routes(
         });
 
         return promoted;
-      });
+        });
+      } catch (err) {
+        if (err instanceof ServiceError) throw err;
+        handleFirestoreError(err, OperationType.WRITE, `registrations/${regId}`);
+      }
 
       if (promotedUid) {
         await createNotification(
@@ -1505,11 +1544,13 @@ export async function handlePhase2Routes(
       const studentSnap = buildStudentSnapshot(actor.profile);
       const nowIso = new Date().toISOString();
 
-      const record = await runTransaction(db, async (tx) => {
-        const existing = await tx.get(attendanceRef);
-        if (existing.exists()) {
-          throw new ServiceError('Attendance already marked for this session.', 409);
-        }
+      let record: AttendanceRecord;
+      try {
+        record = await runTransaction(db, async (tx) => {
+          const existing = await tx.get(attendanceRef);
+          if (existing.exists()) {
+            throw new ServiceError('Attendance already marked for this session.', 409);
+          }
         const docData: AttendanceRecord = {
           id: attendanceId,
           sessionId: session.id,
@@ -1533,7 +1574,11 @@ export async function handlePhase2Routes(
           createdAt: serverTimestamp(),
         });
         return docData;
-      });
+        });
+      } catch (err) {
+        if (err instanceof ServiceError) throw err;
+        handleFirestoreError(err, OperationType.CREATE, `attendance/${attendanceId}`);
+      }
 
       await createNotification(
         actor.uid,
