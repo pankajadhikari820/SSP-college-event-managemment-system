@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { PublicLayout } from '../../components/PublicLayout';
@@ -8,9 +8,12 @@ import { Button, FieldLabel, Input, Panel } from '../../components/ui/primitives
 import { formatFirebaseAuthError } from '../../lib/firebase';
 import { useAuth } from '../../lib/authContext';
 import { bootstrapFirstAdmin, isBootstrapInitialized } from '../../services/clientRouter';
+import { requiresFirstLoginPasswordSetup } from '../../services/helpers';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const passwordSetupComplete = searchParams.get('setup') === 'complete';
   const { firebaseUser, me, meError, signIn, sendReset, signOut, refreshMe } = useAuth();
   const [mode, setMode] = useState<'signin' | 'reset' | 'bootstrap'>('signin');
   const [bootstrapNeeded, setBootstrapNeeded] = useState(false);
@@ -25,7 +28,11 @@ export function LoginPage() {
 
   useEffect(() => {
     if (firebaseUser && me) {
-      navigate('/portal', { replace: true });
+      if (requiresFirstLoginPasswordSetup(me.profile)) {
+        navigate('/first-login-password', { replace: true });
+      } else {
+        navigate('/portal', { replace: true });
+      }
     }
   }, [firebaseUser, me, navigate]);
 
@@ -44,10 +51,15 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const ok = await signIn(email, password);
-      if (ok) {
-        toast.success('Signed in to SSP Campus Portal');
-        navigate('/portal', { replace: true });
+      const result = await signIn(email, password);
+      if (result.ok) {
+        if (result.requiresPasswordSetup) {
+          toast.info('Please set a new personal password to activate your account.');
+          navigate('/first-login-password', { replace: true });
+        } else {
+          toast.success('Signed in to SSP Campus Portal');
+          navigate('/portal', { replace: true });
+        }
       }
     } catch (err) {
       setError(formatFirebaseAuthError(err, 'Invalid email or password.'));
@@ -145,8 +157,9 @@ export function LoginPage() {
                 <div>
                   <p className="font-semibold text-[#18181B] text-sm">First-Time Password Setup</p>
                   <p className="text-[#52525B] mt-0.5 leading-relaxed">
-                    Newly created student and teacher accounts sign in with their temporary
-                    password and set a personal password on first login.
+                    Newly created student, teacher, and staff accounts sign in with their registered
+                    email and temporary password <span className="font-mono font-semibold text-[#18181B]">admin123</span>,
+                    then set a personal password before entering the portal.
                   </p>
                 </div>
               </div>
@@ -185,6 +198,18 @@ export function LoginPage() {
                       Sign out of {firebaseUser.email}
                     </Button>
                   )}
+                </div>
+              )}
+
+              {passwordSetupComplete && mode === 'signin' && !error && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 flex items-start gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>
+                    Password saved! Sign in below using your registered email and your newly created password.
+                  </span>
                 </div>
               )}
 
@@ -241,7 +266,7 @@ export function LoginPage() {
                         }}
                         className="min-h-[44px] inline-flex items-center justify-center px-3 text-sm font-medium text-[#4F46E5] hover:text-[#241F5D] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-xl cursor-pointer"
                       >
-                        First-time setup or forgot password?
+                        Forgot password?
                       </button>
                     </div>
                     {bootstrapNeeded && !firebaseUser && (

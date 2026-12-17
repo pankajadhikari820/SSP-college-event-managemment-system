@@ -1,4 +1,6 @@
-export type SystemRole = 'admin' | 'teacher' | 'student';
+export type SystemRole = 'admin' | 'teacher' | 'staff' | 'student';
+
+export type AccountStatus = 'FIRST_LOGIN_PENDING' | 'ACTIVE';
 
 export type MembershipStatus =
   | 'pending'
@@ -323,6 +325,8 @@ export interface UserProfile {
   phone?: string | null;
   disabled: boolean;
   mustChangePassword?: boolean;
+  firstLoginCompleted?: boolean;
+  accountStatus?: AccountStatus;
   createdAt: string;
   updatedAt: string;
   createdBy: string;

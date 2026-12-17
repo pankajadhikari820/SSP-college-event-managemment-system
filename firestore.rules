@@ -70,7 +70,12 @@ service cloud.firestore {
     }
 
     function hasCompletedPasswordSetup() {
-      return !('mustChangePassword' in userDoc()) || userDoc().mustChangePassword == false;
+      return userDoc().role == 'admin'
+        || (
+          (!('mustChangePassword' in userDoc()) || userDoc().mustChangePassword == false)
+          && (!('accountStatus' in userDoc()) || userDoc().accountStatus == 'ACTIVE')
+          && (!('firstLoginCompleted' in userDoc()) || userDoc().firstLoginCompleted == true)
+        );
     }
 
     function isActiveUser() {
@@ -87,6 +92,10 @@ service cloud.firestore {
 
     function isTeacher() {
       return isActiveUser() && userRole() == 'teacher';
+    }
+
+    function isStaff() {
+      return isActiveUser() && userRole() == 'staff';
     }
 
     function isStudent() {
@@ -140,17 +149,19 @@ service cloud.firestore {
 
     function isValidUser(d) {
       return d.keys().hasAll(['uid', 'email', 'name', 'role', 'disabled', 'createdAt', 'updatedAt', 'createdBy'])
-        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'studentId', 'department', 'semester', 'phone', 'disabled', 'mustChangePassword', 'createdAt', 'updatedAt', 'createdBy'])
+        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'studentId', 'department', 'semester', 'phone', 'disabled', 'mustChangePassword', 'firstLoginCompleted', 'accountStatus', 'createdAt', 'updatedAt', 'createdBy'])
         && isValidId(d.uid)
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
-        && d.role in ['admin', 'teacher', 'student']
+        && d.role in ['admin', 'teacher', 'staff', 'student']
         && (!('studentId' in d) || d.studentId == null || (d.studentId is string && d.studentId.size() <= 40))
         && (!('department' in d) || d.department == null || (d.department is string && d.department.size() <= 100))
         && (!('semester' in d) || d.semester == null || (d.semester is number && d.semester >= 1 && d.semester <= 12))
         && (!('phone' in d) || d.phone == null || (d.phone is string && d.phone.size() <= 24))
         && d.disabled is bool
         && (!('mustChangePassword' in d) || d.mustChangePassword is bool)
+        && (!('firstLoginCompleted' in d) || d.firstLoginCompleted is bool)
+        && (!('accountStatus' in d) || d.accountStatus in ['FIRST_LOGIN_PENDING', 'ACTIVE'])
         && d.createdAt is timestamp
         && d.updatedAt is timestamp
         && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128;
@@ -162,7 +173,7 @@ service cloud.firestore {
         && isValidId(d.uid)
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
-        && d.role in ['admin', 'teacher', 'student']
+        && d.role in ['admin', 'teacher', 'staff', 'student']
         && (!('studentId' in d) || d.studentId == null || (d.studentId is string && d.studentId.size() <= 40))
         && (!('department' in d) || d.department == null || (d.department is string && d.department.size() <= 100))
         && (!('semester' in d) || d.semester == null || (d.semester is number && d.semester >= 1 && d.semester <= 12))
@@ -176,7 +187,7 @@ service cloud.firestore {
         && isValidId(d.uid)
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
-        && d.role in ['student', 'teacher']
+        && d.role in ['student', 'teacher', 'staff']
         && (!('studentId' in d) || d.studentId == null || (d.studentId is string && d.studentId.size() <= 40))
         && d.deletedAt is timestamp
         && isValidId(d.deletedBy);
@@ -652,23 +663,32 @@ service cloud.firestore {
             && incoming().disabled == existing().disabled
             && incoming().studentId == existing().studentId
             && (!('mustChangePassword' in incoming()) || incoming().mustChangePassword == false)
+            && (!('firstLoginCompleted' in incoming()) || incoming().firstLoginCompleted == true)
+            && (!('accountStatus' in incoming()) || incoming().accountStatus == 'ACTIVE')
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'semester', 'phone', 'updatedAt'])
           ) ||
           (
             hasUserDoc()
             && userDoc().disabled == false
+            && userDoc().role != 'admin'
             && request.auth.uid == uid
-            && ('mustChangePassword' in existing())
-            && existing().mustChangePassword == true
+            && (
+              (('mustChangePassword' in existing()) && existing().mustChangePassword == true) ||
+              (('accountStatus' in existing()) && existing().accountStatus == 'FIRST_LOGIN_PENDING')
+            )
             && ('mustChangePassword' in incoming())
             && incoming().mustChangePassword == false
+            && ('firstLoginCompleted' in incoming())
+            && incoming().firstLoginCompleted == true
+            && ('accountStatus' in incoming())
+            && incoming().accountStatus == 'ACTIVE'
             && incoming().uid == existing().uid
             && incoming().email == existing().email
             && incoming().role == existing().role
             && incoming().disabled == existing().disabled
             && incoming().createdAt == existing().createdAt
             && incoming().createdBy == existing().createdBy
-            && incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'firstLoginCompleted', 'accountStatus', 'updatedAt'])
           ) ||
           (
             isDesignatedBootstrapAdminEmail()
@@ -676,6 +696,8 @@ service cloud.firestore {
             && incoming().role == 'admin'
             && incoming().disabled == false
             && (!('mustChangePassword' in incoming()) || incoming().mustChangePassword == false)
+            && (!('firstLoginCompleted' in incoming()) || incoming().firstLoginCompleted == true)
+            && (!('accountStatus' in incoming()) || incoming().accountStatus == 'ACTIVE')
           )
         );
       allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid && existing().role != 'admin';

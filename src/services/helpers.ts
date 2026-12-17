@@ -60,7 +60,12 @@ export function inspectUserProfileFields(
   if (typeof raw.uid !== 'string' || raw.uid !== expectedUid) missing.push('uid');
   if (typeof raw.email !== 'string' || raw.email.trim().length < 3) missing.push('email');
   if (typeof raw.name !== 'string' || raw.name.trim().length < 2) missing.push('name');
-  if (raw.role !== 'admin' && raw.role !== 'teacher' && raw.role !== 'student') {
+  if (
+    raw.role !== 'admin' &&
+    raw.role !== 'teacher' &&
+    raw.role !== 'staff' &&
+    raw.role !== 'student'
+  ) {
     missing.push('role');
   }
   if (typeof raw.disabled !== 'boolean') missing.push('disabled');
@@ -75,6 +80,15 @@ export function inspectUserProfileFields(
   }
 
   return missing;
+}
+
+export function requiresFirstLoginPasswordSetup(
+  profile: Pick<UserProfile, 'role' | 'mustChangePassword' | 'accountStatus'> | null | undefined,
+): boolean {
+  if (!profile) return false;
+  // Admin account and Admin authentication flow are strictly exempt from first-login password setup.
+  if (profile.role === 'admin') return false;
+  return Boolean(profile.mustChangePassword || profile.accountStatus === 'FIRST_LOGIN_PENDING');
 }
 
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -196,6 +210,8 @@ export async function requireAuthenticatedActor(): Promise<AuthenticatedActor> {
         phone: existingPhone,
         disabled: false,
         mustChangePassword: false,
+        firstLoginCompleted: true,
+        accountStatus: 'ACTIVE' as const,
         createdBy: existingCreatedBy,
       };
 

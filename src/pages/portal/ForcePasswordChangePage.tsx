@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { AmbientBackdrop } from '../../components/AmbientBackdrop';
@@ -19,6 +19,9 @@ export function ForcePasswordChangePage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!me) return null;
+  if (me.profile.role === 'admin') {
+    return <Navigate to="/portal" replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,8 +44,8 @@ export function ForcePasswordChangePage() {
     setSubmitting(true);
     try {
       await changeFirstLoginPassword(trimmed, needsReauth ? currentPassword : DEFAULT_INITIAL_PASSWORD);
-      toast.success('Password updated! Welcome to the SSP Smart Campus Portal.');
-      navigate('/portal', { replace: true });
+      toast.success('Password saved! Sign in with your new password to access your dashboard.');
+      navigate('/login?setup=complete', { replace: true });
     } catch (err) {
       const code = (err as { code?: string } | null)?.code;
       if (code === 'REAUTH_REQUIRED') {
@@ -109,7 +112,7 @@ export function ForcePasswordChangePage() {
 
           <div>
             <FieldLabel htmlFor="new-password" required>
-              New Password (min 8 chars)
+              New Password
             </FieldLabel>
             <Input
               id="new-password"
@@ -119,7 +122,7 @@ export function ForcePasswordChangePage() {
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder="Minimum 8 characters"
             />
           </div>
 
@@ -141,7 +144,7 @@ export function ForcePasswordChangePage() {
 
           <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             <KeyRound className="w-4 h-4 shrink-0" />
-            {submitting ? 'Updating Password...' : 'Save New Password & Continue'}
+            {submitting ? 'Saving Password...' : 'Save Password'}
           </Button>
         </form>
 

@@ -37,6 +37,7 @@ import { useAuth } from '../../lib/authContext';
 import { previewStudentCsv } from '../../shared/csv';
 import { createUserSchema } from '../../shared/validation';
 import { binarySearchStudentById } from '../../dsa/BinarySearch';
+import { requiresFirstLoginPasswordSetup } from '../../services/helpers';
 import type { DeleteUserResult, UserProfile } from '../../shared/types';
 import { z } from 'zod';
 
@@ -170,9 +171,11 @@ export function UsersPage() {
         toast.success(
           `Recreated profile for ${data.user.name} using the same UID. Their old password still applies.`,
         );
+      } else if (data.user.role === 'admin') {
+        toast.success(`Admin account created for ${data.user.name}.`);
       } else {
         toast.success(
-          `Account created for ${data.user.name}. Temporary password: admin123 (must change on first login).`,
+          `Account created for ${data.user.name} (Status: FIRST_LOGIN_PENDING). Default password: admin123 — no email sent.`,
         );
       }
       setCreateOpen(false);
@@ -495,6 +498,7 @@ export function UsersPage() {
               <option value="all">All Roles</option>
               <option value="student">Students</option>
               <option value="teacher">Teachers</option>
+              <option value="staff">Staff</option>
               <option value="admin">Admins</option>
             </SelectInput>
           </div>
@@ -509,6 +513,7 @@ export function UsersPage() {
             >
               <option value="all">All Statuses</option>
               <option value="active">Active</option>
+              <option value="first_login_pending">First Login Pending</option>
               <option value="disabled">Disabled</option>
             </SelectInput>
           </div>
@@ -568,7 +573,15 @@ export function UsersPage() {
                       {u.semester ? ` · Sem ${u.semester}` : ''}
                     </td>
                     <td className="py-3.5 px-4">
-                      <StatusText status={u.disabled ? 'disabled' : 'active'} />
+                      <StatusText
+                        status={
+                          u.disabled
+                            ? 'disabled'
+                            : requiresFirstLoginPasswordSetup(u)
+                              ? 'first_login_pending'
+                              : 'active'
+                        }
+                      />
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-2">
@@ -615,7 +628,15 @@ export function UsersPage() {
                       <p className="text-xs text-[#71717A] break-all">{u.email}</p>
                     </div>
                   </div>
-                  <StatusText status={u.disabled ? 'disabled' : 'active'} />
+                  <StatusText
+                    status={
+                      u.disabled
+                        ? 'disabled'
+                        : requiresFirstLoginPasswordSetup(u)
+                          ? 'first_login_pending'
+                          : 'active'
+                    }
+                  />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-[#F1EFF6] bg-[#FAF8F5] p-3 text-xs text-[#71717A]">
                   <div>
@@ -697,6 +718,7 @@ export function UsersPage() {
               <SelectInput {...form.register('role')}>
                 <option value="student">Student</option>
                 <option value="teacher">Teacher (Faculty)</option>
+                <option value="staff">Staff</option>
                 <option value="admin">Admin (SSP Head)</option>
               </SelectInput>
             </div>

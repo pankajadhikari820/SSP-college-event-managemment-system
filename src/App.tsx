@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './lib/authContext';
+import { requiresFirstLoginPasswordSetup } from './services/helpers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Button, ErrorBanner, Panel } from './components/ui/primitives';
 import { SspLogo } from './components/SspLogo';
@@ -89,8 +90,8 @@ function ProtectedRoute({
     );
   }
 
-  if (me.profile.mustChangePassword) {
-    return <ForcePasswordChangePage />;
+  if (requiresFirstLoginPasswordSetup(me.profile)) {
+    return <Navigate to="/first-login-password" replace />;
   }
 
   if (requireAdmin && me.profile.role !== 'admin') {
@@ -108,6 +109,53 @@ function ProtectedRoute({
   }
 
   return <>{children}</>;
+}
+
+function FirstLoginPasswordRoute() {
+  const { authReady, firebaseUser, me, meError, refreshMe, signOut } = useAuth();
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
+        <div className="flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-white border border-[#E7E5EC] shadow-xs text-sm font-medium text-[#241F5D]">
+          <SspLogo className="w-8 h-8" />
+          <span>Verifying SSP session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!firebaseUser) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (meError || !me) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
+        <Panel className="max-w-lg w-full p-6 sm:p-8 space-y-4">
+          <h1 className="text-lg font-bold text-[#241F5D]">Unable to Open Password Setup</h1>
+          <ErrorBanner
+            message={meError ?? 'Your SSP profile could not be loaded.'}
+            onRetry={() => void refreshMe()}
+          />
+          <div className="flex items-center justify-between pt-2">
+            <Link to="/login" className="text-xs font-medium text-[#52525B] hover:text-[#241F5D] hover:underline">
+              Back to Sign In
+            </Link>
+            <Button size="sm" variant="outline" onClick={() => void signOut()}>
+              Sign Out
+            </Button>
+          </div>
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!requiresFirstLoginPasswordSetup(me.profile)) {
+    return <Navigate to="/portal" replace />;
+  }
+
+  return <ForcePasswordChangePage />;
 }
 
 function NotFoundPage() {
@@ -149,6 +197,7 @@ export default function App() {
               <Route path="/verify" element={<VerifyCertificatePage />} />
               <Route path="/verify/:certificateNumber" element={<VerifyCertificatePage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/first-login-password" element={<FirstLoginPasswordRoute />} />
 
               {/* Authenticated Portal Routes */}
               <Route

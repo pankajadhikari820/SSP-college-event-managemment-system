@@ -12,7 +12,13 @@ import {
 import { auth, DEFAULT_INITIAL_PASSWORD } from './firebase';
 import { ApiError, apiFetch } from './api';
 import { isBootstrapInProgress } from '../services/clientRouter';
+import { requiresFirstLoginPasswordSetup } from '../services/helpers';
 import type { ClubWorkspaceSummary, MeResponse } from '../shared/types';
+
+export interface SignInResult {
+  ok: boolean;
+  requiresPasswordSetup: boolean;
+}
 
 interface AuthContextValue {
   authReady: boolean;
@@ -22,7 +28,7 @@ interface AuthContextValue {
   activeWorkspace: ClubWorkspaceSummary | null;
   setActiveWorkspaceId: (clubId: string | null) => void;
   refreshMe: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<boolean>;
+  signIn: (email: string, password: string) => Promise<SignInResult>;
   sendReset: (email: string) => Promise<void>;
   changeFirstLoginPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -38,12 +44,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const preservedDeletedErrorRef = useRef<string | null>(null);
 
-  const loadMe = useCallback(async (user: User | null): Promise<boolean> => {
+  const loadMe = useCallback(async (user: User | null): Promise<MeResponse | null> => {
     if (!user) {
       setMe(null);
       setMeError(preservedDeletedErrorRef.current);
       setActiveWorkspaceId(null);
-      return false;
+      return null;
     }
     try {
       const data = await apiFetch<MeResponse>('/api/me');
@@ -54,7 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (prev && data.workspaces.some((w) => w.clubId === prev)) return prev;
         return null;
       });
-      return true;
+      return data;
     } catch (err) {
       const code =
         err instanceof ApiError
@@ -68,11 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setActiveWorkspaceId(null);
         setMeError(deletedMessage);
         await firebaseSignOut(auth).catch(() => undefined);
-        return false;
+        return null;
       }
       setMe(null);
       setMeError(err instanceof Error ? err.message : 'Unable to load SSP profile');
-      return false;
+      return null;
     }
   }, []);
 
@@ -89,11 +95,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadMe(auth.currentUser);
   }, [loadMe]);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<boolean> => {
+  const signIn = useCallback(async (email: string, password: string): Promise<SignInResult> => {
     preservedDeletedErrorRef.current = null;
     setMeError(null);
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    return loadMe(cred.user);
+    const loaded = await loadMe(cred.user);
+    return {
+      ok: Boolean(loaded),
+      requiresPasswordSetup: requiresFirstLoginPasswordSetup(loaded?.profile),
+    };
   }, [loadMe]);
 
   const sendReset = useCallback(async (email: string) => {
@@ -140,9 +150,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       await apiFetch('/api/auth/complete-password-change', { method: 'POST' });
-      await loadMe(user);
+      preservedDeletedErrorRef.current = null;
+      await firebaseSignOut(auth).catch(() => undefined);
+      setMe(null);
+      setFirebaseUser(null);
+      setMeError(null);
+      setActiveWorkspaceId(null);
     },
-    [loadMe],
+    [],
   );
 
   const signOut = useCallback(async () => {

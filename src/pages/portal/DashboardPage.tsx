@@ -162,22 +162,26 @@ export function DashboardPage() {
                   ? 'Governance Command'
                   : role === 'teacher'
                     ? 'Coordinator Studio'
-                    : activeWorkspace
-                      ? activeWorkspace.clubName
-                      : 'Campus Hub'}
+                    : role === 'staff'
+                      ? 'Staff Workspace'
+                      : activeWorkspace
+                        ? activeWorkspace.clubName
+                        : 'Campus Hub'}
               </span>
             </h2>
             <p className="text-sm text-[#52525B] leading-relaxed">
               {role === 'student'
                 ? 'Track club memberships, manage event registrations, complete rotating QR attendance check-ins, and download verified participation certificates.'
-                : 'Review prioritized approvals, coordinate club schedules, oversee live geofenced attendance, and monitor campus engagement analytics.'}
+                : role === 'staff'
+                  ? 'Browse campus clubs, stay updated on upcoming institutional events, review official notices, and manage your campus schedule.'
+                  : 'Review prioritized approvals, coordinate club schedules, oversee live geofenced attendance, and monitor campus engagement analytics.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Link to="/portal/events">
               <Button size="md">
-                {role === 'student' ? (
+                {role === 'student' || role === 'staff' ? (
                   <>
                     <CalendarDays className="w-4 h-4 shrink-0" />
                     Browse Events
@@ -273,6 +277,39 @@ export function DashboardPage() {
                   className="min-h-[44px] text-xs font-semibold text-[#4F46E5] hover:text-[#241F5D] inline-flex items-center gap-1.5 transition-colors"
                 >
                   Download credentials <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              }
+            />
+          </>
+        ) : role === 'staff' ? (
+          <>
+            <StatCard
+              label="Campus Events"
+              value={eventsQuery.data?.total ?? '—'}
+              hint="Published & ongoing"
+              icon={<CalendarDays className="w-5 h-5" />}
+              tone="emerald"
+              action={
+                <Link
+                  to="/portal/events"
+                  className="min-h-[44px] text-xs font-semibold text-[#4F46E5] hover:text-[#241F5D] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  Browse campus events <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              }
+            />
+            <StatCard
+              label="Campus Notices"
+              value="Announcements"
+              hint="Official campus updates"
+              icon={<CheckCircle2 className="w-5 h-5" />}
+              tone="violet"
+              action={
+                <Link
+                  to="/portal/announcements"
+                  className="min-h-[44px] text-xs font-semibold text-[#4F46E5] hover:text-[#241F5D] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  View announcements <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               }
             />

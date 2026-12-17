@@ -415,7 +415,11 @@ import {
   isBootstrapInitialized,
 } from '../src/services/clientRouter';
 import { resetRuntimeConfigCache } from '../src/lib/runtimeConfig';
-import { REQUIRED_USER_PROFILE_FIELDS, ServiceError } from '../src/services/helpers';
+import {
+  REQUIRED_USER_PROFILE_FIELDS,
+  requiresFirstLoginPasswordSetup,
+  ServiceError,
+} from '../src/services/helpers';
 import { previewStudentCsv } from '../src/shared/csv';
 import { deriveAttendanceQrToken, parseAttendanceQrPayload, QR_SLOT_MS } from '../src/services/qrCrypto';
 import { resolveRuntimeFirebaseAlignment } from '../server';
@@ -513,7 +517,7 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    // Admin creates a new student and teacher via secondary app with "admin123" and stays logged in
+    // Admin creates a new student, teacher, and staff via secondary app with "admin123" and stays logged in
     const createRes = await callClientApi('POST', '/api/users', 'admin_1', {
       name: 'Neha Verma',
       email: 'neha.verma@ssp.edu.in',
@@ -523,8 +527,15 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       semester: 3,
     });
     expect(createRes.status).toBe(201);
-    const nehaUser = createRes.data.user as { uid: string; mustChangePassword?: boolean };
+    const nehaUser = createRes.data.user as {
+      uid: string;
+      mustChangePassword?: boolean;
+      firstLoginCompleted?: boolean;
+      accountStatus?: string;
+    };
     expect(nehaUser.mustChangePassword).toBe(true);
+    expect(nehaUser.firstLoginCompleted).toBe(false);
+    expect(nehaUser.accountStatus).toBe('FIRST_LOGIN_PENDING');
     expect(authRegistry.get('neha.verma@ssp.edu.in')?.password).toBe('admin123');
     expect(appState.primaryUser?.uid).toBe('admin_1');
     expect(appState.secondaryUser).toBeNull();
@@ -537,8 +548,51 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       department: 'CSE',
     });
     expect(createTeacherRes.status).toBe(201);
-    expect((createTeacherRes.data.user as { mustChangePassword?: boolean }).mustChangePassword).toBe(true);
+    const teacherUser = createTeacherRes.data.user as {
+      uid: string;
+      mustChangePassword?: boolean;
+      firstLoginCompleted?: boolean;
+      accountStatus?: string;
+    };
+    expect(teacherUser.mustChangePassword).toBe(true);
+    expect(teacherUser.firstLoginCompleted).toBe(false);
+    expect(teacherUser.accountStatus).toBe('FIRST_LOGIN_PENDING');
     expect(authRegistry.get('arjun.nair@ssp.edu.in')?.password).toBe('admin123');
+
+    const createStaffRes = await callClientApi('POST', '/api/users', 'admin_1', {
+      name: 'Ramesh Joshi',
+      email: 'ramesh.staff@ssp.edu.in',
+      role: 'staff',
+      department: 'Registrar Office',
+    });
+    expect(createStaffRes.status).toBe(201);
+    const staffUser = createStaffRes.data.user as {
+      uid: string;
+      mustChangePassword?: boolean;
+      firstLoginCompleted?: boolean;
+      accountStatus?: string;
+    };
+    expect(staffUser.mustChangePassword).toBe(true);
+    expect(staffUser.firstLoginCompleted).toBe(false);
+    expect(staffUser.accountStatus).toBe('FIRST_LOGIN_PENDING');
+    expect(authRegistry.get('ramesh.staff@ssp.edu.in')?.password).toBe('admin123');
+    expect(appState.resetEmailsSent).toEqual([]);
+
+    // Admin is strictly exempt from first-login password setup even if stale flags exist
+    expect(
+      requiresFirstLoginPasswordSetup({
+        role: 'admin',
+        mustChangePassword: true,
+        accountStatus: 'FIRST_LOGIN_PENDING',
+      }),
+    ).toBe(false);
+    const adminMe = await callClientApi('GET', '/api/me', 'admin_1');
+    expect(adminMe.status).toBe(200);
+    expect(
+      requiresFirstLoginPasswordSetup(
+        adminMe.data.profile as { role: 'admin'; mustChangePassword?: boolean; accountStatus?: 'ACTIVE' },
+      ),
+    ).toBe(false);
 
     // Admin password-reset endpoint is removed in Starter-Tier Client-SDK mode
     const removedResetRes = await callClientApi(
@@ -548,7 +602,7 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     );
     expect(removedResetRes.status).toBe(404);
 
-    // CSV bulk import (even without password column) uses HashSet dedup, sets admin123 + mustChangePassword, and preserves Admin session
+    // CSV bulk import (even without password column) uses HashSet dedup, sets admin123 + FIRST_LOGIN_PENDING, and preserves Admin session
     const csvRes = await callClientApi('POST', '/api/users/import-csv', 'admin_1', {
       csvText: [
         'studentId,name,email,department,semester',
@@ -562,10 +616,12 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     expect(authRegistry.get('kiran@ssp.edu.in')?.password).toBe('admin123');
     const kiranUid = authRegistry.get('kiran@ssp.edu.in')!.uid;
     expect(ensureCol('users').get(kiranUid)?.mustChangePassword).toBe(true);
+    expect(ensureCol('users').get(kiranUid)?.firstLoginCompleted).toBe(false);
+    expect(ensureCol('users').get(kiranUid)?.accountStatus).toBe('FIRST_LOGIN_PENDING');
     expect(appState.resetEmailsSent).toEqual([]);
     expect(appState.primaryUser?.uid).toBe('admin_1');
 
-    // First login as Neha with "admin123": portal APIs are blocked until password is changed
+    // First login as Neha (Student) with "admin123": portal APIs are blocked until password is changed
     await mockFirebaseAuth.signInWithEmailAndPassword(
       mockFirebaseAuth.getAuth(),
       'neha.verma@ssp.edu.in',
@@ -573,10 +629,12 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     );
     appState.primaryUser = { uid: nehaUser.uid, email: 'neha.verma@ssp.edu.in' };
     const mePending = await handleClientApiRequest<{
-      profile: { mustChangePassword?: boolean };
+      profile: { role: 'student'; mustChangePassword?: boolean; firstLoginCompleted?: boolean; accountStatus?: 'FIRST_LOGIN_PENDING' | 'ACTIVE' };
       workspaces: unknown[];
     }>('/api/me');
-    expect(mePending.profile.mustChangePassword).toBe(true);
+    expect(requiresFirstLoginPasswordSetup(mePending.profile)).toBe(true);
+    expect(mePending.profile.accountStatus).toBe('FIRST_LOGIN_PENDING');
+    expect(mePending.profile.firstLoginCompleted).toBe(false);
     expect(mePending.workspaces).toEqual([]);
 
     await expect(handleClientApiRequest('/api/clubs')).rejects.toMatchObject({
@@ -584,7 +642,7 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       code: 'PASSWORD_CHANGE_REQUIRED',
     });
 
-    // Complete password change (Auth updatePassword + /api/auth/complete-password-change)
+    // Complete password change (Auth updatePassword + /api/auth/complete-password-change + signOut)
     await mockFirebaseAuth.updatePassword(
       { uid: nehaUser.uid, email: 'neha.verma@ssp.edu.in' },
       'NehaSecure#2026',
@@ -594,10 +652,11 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
     });
     expect(completeRes.ok).toBe(true);
     expect(ensureCol('users').get(nehaUser.uid)?.mustChangePassword).toBe(false);
+    expect(ensureCol('users').get(nehaUser.uid)?.firstLoginCompleted).toBe(true);
+    expect(ensureCol('users').get(nehaUser.uid)?.accountStatus).toBe('ACTIVE');
 
-    // Portal APIs now work & re-login requires the new password
-    const clubsAfter = await handleClientApiRequest<{ clubs: unknown[] }>('/api/clubs');
-    expect(Array.isArray(clubsAfter.clubs)).toBe(true);
+    // Sign out after password change -> old password rejected, new password succeeds
+    await mockFirebaseAuth.signOut(mockFirebaseAuth.getAuth());
     await expect(
       mockFirebaseAuth.signInWithEmailAndPassword(
         mockFirebaseAuth.getAuth(),
@@ -610,6 +669,43 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       'neha.verma@ssp.edu.in',
       'NehaSecure#2026',
     );
+    const meAfter = await handleClientApiRequest<{
+      profile: { role: 'student'; mustChangePassword?: boolean; firstLoginCompleted?: boolean; accountStatus?: 'FIRST_LOGIN_PENDING' | 'ACTIVE' };
+    }>('/api/me');
+    expect(requiresFirstLoginPasswordSetup(meAfter.profile)).toBe(false);
+    expect(meAfter.profile.accountStatus).toBe('ACTIVE');
+    expect(meAfter.profile.firstLoginCompleted).toBe(true);
+    const clubsAfter = await handleClientApiRequest<{ clubs: unknown[] }>('/api/clubs');
+    expect(Array.isArray(clubsAfter.clubs)).toBe(true);
+
+    // Same first-login flow works for Staff and Teacher roles
+    for (const acct of [
+      { email: 'ramesh.staff@ssp.edu.in', uid: staffUser.uid, newPass: 'StaffPass#2026' },
+      { email: 'arjun.nair@ssp.edu.in', uid: teacherUser.uid, newPass: 'TeacherPass#2026' },
+    ]) {
+      await mockFirebaseAuth.signInWithEmailAndPassword(mockFirebaseAuth.getAuth(), acct.email, 'admin123');
+      await expect(handleClientApiRequest('/api/events')).rejects.toMatchObject({
+        status: 403,
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+      await mockFirebaseAuth.updatePassword({ uid: acct.uid, email: acct.email }, acct.newPass);
+      await handleClientApiRequest('/api/auth/complete-password-change', { method: 'POST' });
+      await mockFirebaseAuth.signOut(mockFirebaseAuth.getAuth());
+      await mockFirebaseAuth.signInWithEmailAndPassword(mockFirebaseAuth.getAuth(), acct.email, acct.newPass);
+      const eventsOk = await handleClientApiRequest<{ events: unknown[] }>('/api/events');
+      expect(Array.isArray(eventsOk.events)).toBe(true);
+      const actProfileOk = await handleClientApiRequest<{ student: { uid: string } }>('/api/activity-profile').catch(
+        (e) => e,
+      );
+      if (acct.email.includes('staff')) {
+        expect((actProfileOk as { student: { uid: string } }).student.uid).toBe(acct.uid);
+      }
+    }
+
+    // Forgot Password sends reset email ONLY when explicitly requested
+    expect(appState.resetEmailsSent).toEqual([]);
+    await mockFirebaseAuth.sendPasswordResetEmail(mockFirebaseAuth.getAuth(), 'neha.verma@ssp.edu.in');
+    expect(appState.resetEmailsSent).toEqual(['neha.verma@ssp.edu.in']);
 
     // Existing users without mustChangePassword remain unaffected
     const existingStudentClubs = await callClientApi('GET', '/api/clubs', 'student_1');

@@ -16,7 +16,7 @@ export const joinCodeSchema = z
 export const createUserSchema = z.object({
   email: z.string().trim().email('Valid email is required').max(180),
   name: z.string().trim().min(2, 'Full name is required').max(120),
-  role: z.enum(['student', 'teacher', 'admin']),
+  role: z.enum(['student', 'teacher', 'staff', 'admin']),
   studentId: z
     .string()
     .trim()

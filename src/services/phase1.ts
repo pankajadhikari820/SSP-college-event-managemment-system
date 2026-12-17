@@ -65,6 +65,7 @@ import {
   parseCsv,
   parsePageParams,
   recordJoinCodeFailure,
+  requiresFirstLoginPasswordSetup,
   ServiceError,
   toDirectoryProjection,
   writeAuditLog,
@@ -203,7 +204,7 @@ export async function handlePhase1Routes(
 ): Promise<unknown | null> {
   // GET /api/me
   if (method === 'GET' && segments.length === 1 && segments[0] === 'me') {
-    if (actor.profile.mustChangePassword) {
+    if (requiresFirstLoginPasswordSetup(actor.profile)) {
       return {
         profile: actor.profile,
         workspaces: [],
@@ -274,12 +275,14 @@ export async function handlePhase1Routes(
     segments[0] === 'auth' &&
     segments[1] === 'complete-password-change'
   ) {
-    if (!actor.profile.mustChangePassword) {
+    if (!requiresFirstLoginPasswordSetup(actor.profile)) {
       return { ok: true, alreadyCompleted: true };
     }
     try {
       await updateDoc(doc(db, 'users', actor.uid), {
         mustChangePassword: false,
+        firstLoginCompleted: true,
+        accountStatus: 'ACTIVE',
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -287,6 +290,7 @@ export async function handlePhase1Routes(
     }
     await writeAuditLog(actor.uid, 'complete_first_login_password_change', 'user', actor.uid, {
       email: actor.profile.email,
+      role: actor.profile.role,
     });
     return { ok: true };
   }
@@ -394,7 +398,9 @@ export async function handlePhase1Routes(
         users = users.filter((u) => u.role === roleFilter);
       }
       if (statusFilter === 'active') {
-        users = users.filter((u) => !u.disabled);
+        users = users.filter((u) => !u.disabled && !requiresFirstLoginPasswordSetup(u));
+      } else if (statusFilter === 'first_login_pending') {
+        users = users.filter((u) => !u.disabled && requiresFirstLoginPasswordSetup(u));
       } else if (statusFilter === 'disabled') {
         users = users.filter((u) => u.disabled);
       }
@@ -461,6 +467,7 @@ export async function handlePhase1Routes(
         : (await provisionAuthAccountViaSecondaryApp(emailLower, data.name)).uid;
 
       const nowIso = new Date().toISOString();
+      const requiresFirstLoginSetup = !restoredFromDeleted && data.role !== 'admin';
       const profile: UserProfile = {
         uid,
         email: emailLower,
@@ -471,7 +478,9 @@ export async function handlePhase1Routes(
         semester: data.role === 'student' ? (data.semester ?? null) : null,
         phone: data.phone || null,
         disabled: false,
-        mustChangePassword: restoredFromDeleted ? false : true,
+        mustChangePassword: requiresFirstLoginSetup,
+        firstLoginCompleted: !requiresFirstLoginSetup,
+        accountStatus: requiresFirstLoginSetup ? 'FIRST_LOGIN_PENDING' : 'ACTIVE',
         createdAt: nowIso,
         updatedAt: nowIso,
         createdBy: actor.uid,
@@ -655,6 +664,10 @@ export async function handlePhase1Routes(
           const missingFields = inspectUserProfileFields(existingRaw, existingDoc.id);
           if (missingFields.length > 0) {
             const nowIso = new Date().toISOString();
+            const mustChange =
+              typeof existingRaw.mustChangePassword === 'boolean'
+                ? existingRaw.mustChangePassword
+                : false;
             const repairedProfile: UserProfile = {
               uid: existingDoc.id,
               email: emailLower,
@@ -665,10 +678,9 @@ export async function handlePhase1Routes(
               semester: rowData.semester ?? null,
               phone: rowData.phone || null,
               disabled: false,
-              mustChangePassword:
-                typeof existingRaw.mustChangePassword === 'boolean'
-                  ? existingRaw.mustChangePassword
-                  : false,
+              mustChangePassword: mustChange,
+              firstLoginCompleted: !mustChange,
+              accountStatus: mustChange ? 'FIRST_LOGIN_PENDING' : 'ACTIVE',
               createdAt: nowIso,
               updatedAt: nowIso,
               createdBy: actor.uid,
@@ -725,6 +737,8 @@ export async function handlePhase1Routes(
               phone: rowData.phone || null,
               disabled: false,
               mustChangePassword: false,
+              firstLoginCompleted: true,
+              accountStatus: 'ACTIVE',
               createdAt: nowIso,
               updatedAt: nowIso,
               createdBy: actor.uid,
@@ -774,6 +788,8 @@ export async function handlePhase1Routes(
             phone: rowData.phone || null,
             disabled: false,
             mustChangePassword: true,
+            firstLoginCompleted: false,
+            accountStatus: 'FIRST_LOGIN_PENDING',
             createdAt: nowIso,
             updatedAt: nowIso,
             createdBy: actor.uid,
@@ -897,7 +913,7 @@ export async function handlePhase1Routes(
         uid: string;
         email: string;
         name: string;
-        role: 'student' | 'teacher';
+        role: 'student' | 'teacher' | 'staff';
         studentId?: string | null;
       };
 

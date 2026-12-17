@@ -234,6 +234,7 @@ export function StatusText({ status }: { status: string }) {
   if (
     [
       'pending',
+      'first_login_pending',
       'pending_faculty',
       'pending_admin',
       'pending_coordinator',

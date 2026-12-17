@@ -100,7 +100,7 @@ export function ActivityProfilePage() {
     >
       {/* Search & Filters */}
       <Panel glass className="p-5 space-y-4 ssp-fade-up">
-        {role !== 'student' && (
+        {(role === 'admin' || role === 'teacher') && (
           <form
             onSubmit={(e) => {
               e.preventDefault();

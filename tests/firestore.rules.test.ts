@@ -37,6 +37,9 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(rulesContent).toContain('hasCompletedPasswordSetup()');
     expect(rulesContent).toContain("!('mustChangePassword' in userDoc()) || userDoc().mustChangePassword == false");
     expect(rulesContent).toContain('userDoc().role');
+    expect(rulesContent).toContain("userDoc().role == 'admin'");
+    expect(rulesContent).toContain("userDoc().accountStatus == 'ACTIVE'");
+    expect(rulesContent).toContain('userDoc().firstLoginCompleted == true');
   });
 
   it('prevents users from modifying their own role or disabled status, enforces first-login mustChangePassword completion, and restricts bootstrap self-repair to ADMIN_EMAIL', () => {
@@ -48,9 +51,12 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(usersBlock).toContain('incoming().role == existing().role');
     expect(usersBlock).toContain('incoming().disabled == existing().disabled');
     expect(usersBlock).toContain("affectedKeys().hasOnly(['name', 'department', 'semester', 'phone', 'updatedAt'])");
+    expect(usersBlock).toContain("userDoc().role != 'admin'");
     expect(usersBlock).toContain('existing().mustChangePassword == true');
     expect(usersBlock).toContain('incoming().mustChangePassword == false');
-    expect(usersBlock).toContain("affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])");
+    expect(usersBlock).toContain('incoming().firstLoginCompleted == true');
+    expect(usersBlock).toContain("incoming().accountStatus == 'ACTIVE'");
+    expect(usersBlock).toContain("affectedKeys().hasOnly(['mustChangePassword', 'firstLoginCompleted', 'accountStatus', 'updatedAt'])");
     expect(rulesContent).toContain('request.auth.token.email.lower() == bootstrapDoc().adminEmail.lower()');
   });
 
@@ -141,7 +147,7 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     const deletedUsersBlock = getMatchBlock('deletedUsers');
     expect(deletedUsersBlock).toContain('allow get, list: if isAdmin();');
     expect(deletedUsersBlock).toContain('isValidDeletedUser(incoming())');
-    expect(rulesContent).toContain("d.role in ['student', 'teacher']");
+    expect(rulesContent).toContain("d.role in ['student', 'teacher', 'staff']");
     expect(deletedUsersBlock).toContain('uid != request.auth.uid');
 
     expect(getMatchBlock('memberships')).toContain('allow delete: if isValidCompositeId(membershipId) && isAdmin();');

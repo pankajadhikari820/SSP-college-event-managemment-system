@@ -6,6 +6,7 @@ import { handlePhase2PublicRoutes, handlePhase2Routes } from './phase2';
 import { handlePhase3PublicRoutes, handlePhase3Routes } from './phase3';
 import {
   requireAuthenticatedActor,
+  requiresFirstLoginPasswordSetup,
   ServiceError,
   toDirectoryProjection,
   writeAuditLog,
@@ -76,6 +77,8 @@ export async function bootstrapFirstAdmin(input: {
       phone: input.phone?.trim() || null,
       disabled: false,
       mustChangePassword: false,
+      firstLoginCompleted: true,
+      accountStatus: 'ACTIVE' as const,
       createdBy: uid,
     };
 
@@ -137,7 +140,7 @@ export async function handleClientApiRequest<T>(
 
   const actor = await requireAuthenticatedActor();
 
-  if (actor.profile.mustChangePassword) {
+  if (requiresFirstLoginPasswordSetup(actor.profile)) {
     const isMeRoute = method === 'GET' && segments.length === 1 && segments[0] === 'me';
     const isCompletePasswordRoute =
       method === 'POST' &&

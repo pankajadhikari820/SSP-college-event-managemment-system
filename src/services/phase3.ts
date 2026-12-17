@@ -167,7 +167,7 @@ export async function handlePhase3Routes(
     let targetStudent: UserProfile | null = null;
     let coordinatorClubIds: string[] = [];
 
-    if (actor.profile.role === 'student') {
+    if (actor.profile.role === 'student' || actor.profile.role === 'staff') {
       targetStudent = actor.profile;
     } else if (actor.profile.role === 'admin') {
       const usersSnap = await getDocs(
@@ -989,7 +989,7 @@ export async function handlePhase3Routes(
   // 6. ANALYTICS & CONNECTED CLUB GROUPS (Graph DFS)
   if (method === 'GET' && segments[0] === 'analytics' && segments.length === 1) {
     let viewReportClubIds: string[] = [];
-    if (actor.profile.role === 'student') {
+    if (actor.profile.role === 'student' || actor.profile.role === 'staff') {
       viewReportClubIds = await getOfficerPermittedClubIds(actor.uid, ['view_reports']);
       if (viewReportClubIds.length === 0) {
         throw new ServiceError('View reports permission required for analytics.', 403);
