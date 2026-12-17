@@ -75,7 +75,10 @@ export function AnnouncementsPage() {
       setTitle('');
       setBody('');
       setPinned(false);
-      void queryClient.invalidateQueries({ queryKey: ['portal-announcements'] });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['portal-announcements'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-home-announcements'] }),
+      ]);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -110,14 +113,19 @@ export function AnnouncementsPage() {
       ) : announcementsQuery.data && announcementsQuery.data.announcements.length > 0 ? (
         <div className="space-y-4">
           {announcementsQuery.data.announcements.map((item) => (
-            <Panel key={item.id} className="p-5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
-                <span className="font-medium text-[#312E81] inline-flex flex-wrap items-center gap-1.5">
+            <Panel
+              key={item.id}
+              className={`p-5 sm:p-6 space-y-2.5 transition-all duration-200 hover:border-[#CFC9E2] ${
+                item.pinned ? 'bg-gradient-to-br from-white via-[#FFFDF8] to-amber-50/40' : ''
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">
+                <span className="font-semibold text-[#241F5D] inline-flex flex-wrap items-center gap-1.5">
                   <Megaphone className="w-4 h-4 text-[#4F46E5] shrink-0" />
                   {item.scope === 'college' ? 'SSP College Notice' : item.clubName ?? 'Club Notice'}
                   {item.pinned && (
-                    <span className="inline-flex items-center gap-1 text-[#B88912] font-semibold ml-1">
-                      <Pin className="w-4 h-4 text-[#D4A017] shrink-0" />
+                    <span className="inline-flex items-center gap-1 text-[#B45309] font-semibold ml-1.5">
+                      <Pin className="w-3.5 h-3.5 text-[#D4A017] shrink-0" />
                       Pinned
                     </span>
                   )}
@@ -126,13 +134,14 @@ export function AnnouncementsPage() {
                   {item.authorName} · {formatISTDateTime(item.createdAt)}
                 </span>
               </div>
-              <h2 className="text-base font-bold text-[#312E81]">{item.title}</h2>
-              <p className="text-sm text-[#0F172A]/85 whitespace-pre-line">{item.body}</p>
+              <h2 className="text-base sm:text-lg font-bold text-[#241F5D]">{item.title}</h2>
+              <p className="text-sm text-[#52525B] whitespace-pre-line leading-relaxed">{item.body}</p>
             </Panel>
           ))}
         </div>
       ) : (
         <EmptyState
+          icon={<Megaphone className="w-5 h-5" />}
           title="No announcements published"
           description="Official college announcements and notices from clubs you belong to appear here."
         />
@@ -179,14 +188,14 @@ export function AnnouncementsPage() {
             <FieldLabel required>Message</FieldLabel>
             <Textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} />
           </div>
-          <label className="min-h-[44px] inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+          <label className="min-h-[44px] inline-flex items-center gap-2.5 text-sm text-[#18181B] cursor-pointer">
             <input
               type="checkbox"
-              className="w-4 h-4 rounded border-slate-300 text-[#4F46E5]"
+              className="w-4 h-4 rounded border-[#D8D4E6] text-[#4F46E5]"
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
             />
-            Pin announcement to top
+            Pin notice to top &amp; highlight on Dashboard banner
           </label>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setCreateOpen(false)}>

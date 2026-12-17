@@ -27,6 +27,12 @@ function parseUrlAndParams(rawPath: string): {
   return { segments, params: parsed.searchParams };
 }
 
+let bootstrapInProgress = false;
+
+export function isBootstrapInProgress(): boolean {
+  return bootstrapInProgress;
+}
+
 export async function isBootstrapInitialized(): Promise<boolean> {
   try {
     const snap = await getDoc(doc(db, 'settings', 'bootstrap'));
@@ -51,51 +57,57 @@ export async function bootstrapFirstAdmin(input: {
     );
   }
 
-  const emailLower = input.email.trim().toLowerCase();
-  const cleanName = input.name.trim();
-  const cred = await createUserWithEmailAndPassword(auth, emailLower, input.password);
-  await updateProfile(cred.user, { displayName: cleanName });
-
-  const uid = cred.user.uid;
-  const profile = {
-    uid,
-    email: emailLower,
-    name: cleanName,
-    role: 'admin' as const,
-    studentId: null,
-    department: input.department?.trim() || 'Administration',
-    semester: null,
-    phone: input.phone?.trim() || null,
-    disabled: false,
-    createdBy: uid,
-  };
-
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'users', uid), {
-    ...profile,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'directoryProfiles', uid), toDirectoryProjection(profile));
-  batch.set(doc(db, 'settings', 'bootstrap'), {
-    id: 'bootstrap',
-    initialized: true,
-    initializedBy: uid,
-    adminEmail: emailLower,
-    updatedAt: serverTimestamp(),
-    updatedBy: uid,
-  });
-
+  bootstrapInProgress = true;
   try {
-    await batch.commit();
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-  }
+    const emailLower = input.email.trim().toLowerCase();
+    const cleanName = input.name.trim();
+    const cred = await createUserWithEmailAndPassword(auth, emailLower, input.password);
+    await updateProfile(cred.user, { displayName: cleanName });
 
-  await writeAuditLog(uid, 'bootstrap_first_admin', 'settings', 'bootstrap', {
-    email: emailLower,
-    name: cleanName,
-  });
+    const uid = cred.user.uid;
+    const profile = {
+      uid,
+      email: emailLower,
+      name: cleanName,
+      role: 'admin' as const,
+      studentId: null,
+      department: input.department?.trim() || 'Administration',
+      semester: null,
+      phone: input.phone?.trim() || null,
+      disabled: false,
+      mustChangePassword: false,
+      createdBy: uid,
+    };
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', uid), {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'directoryProfiles', uid), toDirectoryProjection(profile));
+    batch.set(doc(db, 'settings', 'bootstrap'), {
+      id: 'bootstrap',
+      initialized: true,
+      initializedBy: uid,
+      adminEmail: emailLower,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    }
+
+    await writeAuditLog(uid, 'bootstrap_first_admin', 'settings', 'bootstrap', {
+      email: emailLower,
+      name: cleanName,
+    });
+  } finally {
+    bootstrapInProgress = false;
+  }
 }
 
 export async function handleClientApiRequest<T>(
@@ -124,6 +136,22 @@ export async function handleClientApiRequest<T>(
   if (p3Public !== null) return p3Public as T;
 
   const actor = await requireAuthenticatedActor();
+
+  if (actor.profile.mustChangePassword) {
+    const isMeRoute = method === 'GET' && segments.length === 1 && segments[0] === 'me';
+    const isCompletePasswordRoute =
+      method === 'POST' &&
+      segments.length === 2 &&
+      segments[0] === 'auth' &&
+      segments[1] === 'complete-password-change';
+    if (!isMeRoute && !isCompletePasswordRoute) {
+      throw new ServiceError(
+        'You must change your default password before accessing the SSP portal.',
+        403,
+        'PASSWORD_CHANGE_REQUIRED',
+      );
+    }
+  }
 
   const p1 = await handlePhase1Routes(actor, method, segments, params, parsedBody);
   if (p1 !== null) return p1 as T;

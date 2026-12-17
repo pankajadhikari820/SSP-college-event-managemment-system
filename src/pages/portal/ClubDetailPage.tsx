@@ -2,7 +2,19 @@ import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Calendar, Copy, Plus, RefreshCw, ShieldOff, Users } from 'lucide-react';
+import {
+  Award,
+  Calendar,
+  Copy,
+  KeyRound,
+  Mail,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldOff,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { PortalLayout } from './PortalLayout';
 import {
   Button,
@@ -17,7 +29,6 @@ import {
   Panel,
   SelectInput,
   StatusText,
-  Textarea,
 } from '../../components/ui/primitives';
 import { VenueMap } from '../../components/VenueMap';
 import { useAuth } from '../../lib/authContext';
@@ -296,20 +307,29 @@ export function ClubDetailPage() {
         <ErrorBanner message={clubQuery.error.message} onRetry={() => void clubQuery.refetch()} />
       ) : club ? (
         <>
-          <Panel className="p-6 space-y-4">
+          <Panel className="p-6 bg-gradient-to-br from-white via-white to-[#FAF8FF] space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1 max-w-2xl">
-                <p className="text-sm text-slate-700">{club.description}</p>
-                <div className="text-xs text-slate-500 flex flex-wrap gap-3 pt-2">
-                  <span>
-                    Faculty Coordinator: <strong>{club.facultyCoordinatorName || 'Unassigned'}</strong>
+              <div className="space-y-2.5 max-w-2xl">
+                <p className="text-sm text-[#52525B] leading-relaxed">{club.description}</p>
+                <div className="text-xs text-[#71717A] flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-[#4F46E5]" />
+                    Faculty Coordinator:{' '}
+                    <strong className="font-semibold text-[#18181B]">
+                      {club.facultyCoordinatorName || 'Unassigned'}
+                    </strong>
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    President: <strong>{club.presidentName || 'Unassigned'}</strong>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5 text-[#7C3AED]" />
+                    President:{' '}
+                    <strong className="font-semibold text-[#18181B]">
+                      {club.presidentName || 'Unassigned'}
+                    </strong>
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="break-all">Contact: {club.contactEmail}</span>
+                  <span className="inline-flex items-center gap-1.5 break-all">
+                    <Mail className="w-3.5 h-3.5 text-[#71717A]" />
+                    {club.contactEmail}
+                  </span>
                 </div>
               </div>
 
@@ -335,19 +355,26 @@ export function ClubDetailPage() {
 
             {/* Join Code Management */}
             {canManageMembers && (
-              <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs min-w-0">
-                  <span className="text-slate-500">Club Join Code: </span>
-                  {secretQuery.data?.secret ? (
-                    <span className="font-mono font-bold text-[#312E81] break-all">
-                      {secretQuery.data.secret.joinCode}{' '}
-                      {secretQuery.data.secret.revoked && (
-                        <span className="text-red-600">(Revoked)</span>
-                      )}
+              <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] border border-[#DCE2FF] flex items-center justify-center shrink-0">
+                    <KeyRound className="w-4 h-4 text-[#4F46E5]" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[#71717A] block text-[11px] uppercase tracking-wider font-semibold">
+                      Club Join Code
                     </span>
-                  ) : (
-                    <span>Loading...</span>
-                  )}
+                    {secretQuery.data?.secret ? (
+                      <span className="font-mono font-bold text-sm text-[#241F5D] break-all">
+                        {secretQuery.data.secret.joinCode}{' '}
+                        {secretQuery.data.secret.revoked && (
+                          <span className="text-rose-600 font-sans text-xs">(Revoked)</span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-[#71717A]">Loading...</span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {secretQuery.data?.secret && !secretQuery.data.secret.revoked && (
@@ -389,13 +416,15 @@ export function ClubDetailPage() {
             )}
           </Panel>
 
-          {/* Tabs */}
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-full sm:w-fit">
+          {/* Segmented Tabs */}
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F1EFF6] border border-[#E7E5EC] rounded-2xl w-full sm:w-fit">
             <button
               type="button"
               onClick={() => setTab('members')}
-              className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center gap-1.5 ${
-                tab === 'members' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+              className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
+                tab === 'members'
+                  ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                  : 'text-[#52525B] hover:text-[#241F5D]'
               }`}
             >
               <Users className="w-4 h-4 shrink-0" />
@@ -404,17 +433,22 @@ export function ClubDetailPage() {
             <button
               type="button"
               onClick={() => setTab('positions')}
-              className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center ${
-                tab === 'positions' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+              className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
+                tab === 'positions'
+                  ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                  : 'text-[#52525B] hover:text-[#241F5D]'
               }`}
             >
+              <Award className="w-4 h-4 shrink-0" />
               Positions &amp; History
             </button>
             <button
               type="button"
               onClick={() => setTab('practice')}
-              className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center gap-1.5 ${
-                tab === 'practice' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+              className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
+                tab === 'practice'
+                  ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                  : 'text-[#52525B] hover:text-[#241F5D]'
               }`}
             >
               <Calendar className="w-4 h-4 shrink-0" />
@@ -426,7 +460,7 @@ export function ClubDetailPage() {
           {tab === 'members' && (
             <div className="space-y-4">
               {!canReadMembers ? (
-                <Panel className="p-6 text-sm text-slate-600">
+                <Panel className="p-6 text-sm text-[#52525B]">
                   {myMembership ? (
                     <div className="flex items-center justify-between">
                       <span>Your membership status:</span>
@@ -447,6 +481,7 @@ export function ClubDetailPage() {
                       }}
                       placeholder="Search member name, email, or Student ID..."
                       className="w-full sm:max-w-xs"
+                      aria-label="Search club members"
                     />
                     <SelectInput
                       value={memberStatusFilter}
@@ -455,6 +490,7 @@ export function ClubDetailPage() {
                         setMemberPage(1);
                       }}
                       className="w-full sm:max-w-[220px]"
+                      aria-label="Filter membership status"
                     >
                       <option value="all">All Statuses</option>
                       <option value="pending">Pending</option>
@@ -473,35 +509,35 @@ export function ClubDetailPage() {
                     <Panel className="overflow-hidden">
                       <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                          <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-[#64748B]">
+                          <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
                             <tr>
-                              <th className="py-3 px-4 font-semibold">Student</th>
-                              <th className="py-3 px-4 font-semibold">Student ID</th>
-                              <th className="py-3 px-4 font-semibold">Status</th>
-                              <th className="py-3 px-4 font-semibold">Position</th>
-                              <th className="py-3 px-4 font-semibold text-right">Review</th>
+                              <th className="py-3.5 px-4">Student</th>
+                              <th className="py-3.5 px-4">Student ID</th>
+                              <th className="py-3.5 px-4">Status</th>
+                              <th className="py-3.5 px-4">Position</th>
+                              <th className="py-3.5 px-4 text-right">Review</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-[#F1EFF6]">
                             {membersQuery.data.memberships.map((m) => (
-                              <tr key={m.id}>
-                                <td className="py-3 px-4">
-                                  <p className="font-medium text-[#0F172A]">{m.student?.name ?? m.uid}</p>
-                                  <p className="text-xs text-[#64748B]">{m.student?.email ?? ''}</p>
+                              <tr key={m.id} className="hover:bg-[#FAF8FC] transition-colors">
+                                <td className="py-3.5 px-4">
+                                  <p className="font-semibold text-[#18181B]">{m.student?.name ?? m.uid}</p>
+                                  <p className="text-xs text-[#71717A]">{m.student?.email ?? ''}</p>
                                   {m.joinNote && (
-                                    <p className="text-xs text-[#64748B] italic mt-0.5">&ldquo;{m.joinNote}&rdquo;</p>
+                                    <p className="text-xs text-[#52525B] italic mt-0.5">&ldquo;{m.joinNote}&rdquo;</p>
                                   )}
                                 </td>
-                                <td className="py-3 px-4 font-mono text-xs tabular-nums">
+                                <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#27272A]">
                                   {m.student?.studentId || '—'}
                                 </td>
-                                <td className="py-3 px-4">
+                                <td className="py-3.5 px-4">
                                   <StatusText status={m.status} />
                                 </td>
-                                <td className="py-3 px-4 text-xs text-slate-700">
+                                <td className="py-3.5 px-4 text-xs text-[#52525B]">
                                   {m.positionTitle || 'Member'}
                                 </td>
-                                <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                                <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                                   {canManageMembers && m.uid !== myUid && (
                                     <>
                                       {m.status !== 'approved' && (
@@ -571,22 +607,22 @@ export function ClubDetailPage() {
                         </table>
                       </div>
 
-                      <div className="md:hidden divide-y divide-slate-100">
+                      <div className="md:hidden divide-y divide-[#F1EFF6]">
                         {membersQuery.data.memberships.map((m) => (
                           <div key={m.id} className="p-4 space-y-3 text-xs">
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <p className="font-semibold text-[#0F172A] text-sm">
+                                <p className="font-semibold text-[#18181B] text-sm">
                                   {m.student?.name ?? m.uid}
                                 </p>
-                                <p className="text-[#64748B]">
+                                <p className="text-[#71717A] mt-0.5">
                                   {m.student?.studentId || '—'} · {m.positionTitle || 'Member'}
                                 </p>
                               </div>
                               <StatusText status={m.status} />
                             </div>
                             {m.joinNote && (
-                              <p className="text-[#64748B] italic">&ldquo;{m.joinNote}&rdquo;</p>
+                              <p className="text-[#52525B] italic">&ldquo;{m.joinNote}&rdquo;</p>
                             )}
                             {canManageMembers && m.uid !== myUid && (
                               <div className="flex flex-wrap gap-2">
@@ -665,6 +701,7 @@ export function ClubDetailPage() {
                     </Panel>
                   ) : (
                     <EmptyState
+                      icon={<Users className="w-5 h-5" />}
                       title="No membership records"
                       description="Students who request to join with this club's code will appear here."
                     />
@@ -679,8 +716,8 @@ export function ClubDetailPage() {
             <div className="space-y-6">
               {canManageMembers && (
                 <div className="grid lg:grid-cols-2 gap-6">
-                  <Panel className="p-5 space-y-4">
-                    <h2 className="text-base font-semibold text-[#312E81]">Create Club Position</h2>
+                  <Panel className="p-5 sm:p-6 space-y-4">
+                    <h2 className="text-base font-bold text-[#241F5D]">Create Club Position</h2>
                     <div>
                       <FieldLabel required>Position Title</FieldLabel>
                       <Input
@@ -693,10 +730,13 @@ export function ClubDetailPage() {
                       <FieldLabel required>Scoped Permissions</FieldLabel>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 text-sm">
                         {ALL_CLUB_PERMISSIONS.map((perm) => (
-                          <label key={perm} className="min-h-[44px] inline-flex items-center gap-2.5 cursor-pointer">
+                          <label
+                            key={perm}
+                            className="min-h-[44px] inline-flex items-center gap-2.5 cursor-pointer text-[#27272A]"
+                          >
                             <input
                               type="checkbox"
-                              className="w-4 h-4 rounded border-slate-300 text-[#4F46E5]"
+                              className="w-4 h-4 rounded border-[#E2DFEB] text-[#4F46E5]"
                               checked={posPerms.includes(perm)}
                               onChange={(e) => {
                                 if (e.target.checked) setPosPerms([...posPerms, perm]);
@@ -717,11 +757,13 @@ export function ClubDetailPage() {
                     </Button>
                   </Panel>
 
-                  <Panel className="p-5 space-y-4">
-                    <h2 className="text-base font-semibold text-[#312E81]">Assign Position to Member</h2>
-                    <p className="text-xs text-slate-500">
-                      Nobody can assign a position to themselves. Previous assignments stay in history.
-                    </p>
+                  <Panel className="p-5 sm:p-6 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-[#241F5D]">Assign Position to Member</h2>
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Nobody can assign a position to themselves. Previous assignments stay in history.
+                      </p>
+                    </div>
                     <div>
                       <FieldLabel required>Approved Member</FieldLabel>
                       <SelectInput
@@ -764,17 +806,17 @@ export function ClubDetailPage() {
               )}
 
               <div className="grid lg:grid-cols-2 gap-6">
-                <Panel className="p-5 space-y-3">
-                  <h2 className="text-base font-semibold text-[#312E81]">Officer Position History</h2>
+                <Panel className="p-5 sm:p-6 space-y-3">
+                  <h2 className="text-base font-bold text-[#241F5D]">Officer Position History</h2>
                   {positionsQuery.data && positionsQuery.data.positionHistory.length > 0 ? (
-                    <div className="divide-y divide-slate-100 text-xs">
+                    <div className="divide-y divide-[#F1EFF6] text-xs">
                       {positionsQuery.data.positionHistory.map((h) => (
-                        <div key={h.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div key={h.id} className="py-3 flex items-center justify-between gap-2">
                           <div>
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-semibold text-[#18181B]">
                               {h.memberName} — {h.positionTitle}
                             </p>
-                            <p className="text-slate-500 tabular-nums">
+                            <p className="text-[#71717A] tabular-nums mt-0.5">
                               {formatISTDateTime(h.startedAt)}
                               {h.endedAt ? ` to ${formatISTDateTime(h.endedAt)}` : ' (Current)'}
                             </p>
@@ -784,19 +826,19 @@ export function ClubDetailPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-500">No position assignments recorded yet.</p>
+                    <p className="text-xs text-[#71717A]">No position assignments recorded yet.</p>
                   )}
                 </Panel>
 
-                <Panel className="p-5 space-y-3">
-                  <h2 className="text-base font-semibold text-[#312E81]">Faculty Coordinator History</h2>
+                <Panel className="p-5 sm:p-6 space-y-3">
+                  <h2 className="text-base font-bold text-[#241F5D]">Faculty Coordinator History</h2>
                   {positionsQuery.data && positionsQuery.data.coordinatorHistory.length > 0 ? (
-                    <div className="divide-y divide-slate-100 text-xs">
+                    <div className="divide-y divide-[#F1EFF6] text-xs">
                       {positionsQuery.data.coordinatorHistory.map((fa) => (
-                        <div key={fa.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div key={fa.id} className="py-3 flex items-center justify-between gap-2">
                           <div>
-                            <p className="font-semibold text-slate-900">{fa.coordinatorName}</p>
-                            <p className="text-slate-500 tabular-nums">
+                            <p className="font-semibold text-[#18181B]">{fa.coordinatorName}</p>
+                            <p className="text-[#71717A] tabular-nums mt-0.5">
                               {formatISTDateTime(fa.startedAt)}
                               {fa.endedAt ? ` to ${formatISTDateTime(fa.endedAt)}` : ' (Current)'}
                             </p>
@@ -806,7 +848,7 @@ export function ClubDetailPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-500">No coordinator assignments recorded yet.</p>
+                    <p className="text-xs text-[#71717A]">No coordinator assignments recorded yet.</p>
                   )}
                 </Panel>
               </div>
@@ -818,10 +860,10 @@ export function ClubDetailPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-[#312E81]">
+                  <h2 className="text-base font-bold text-[#241F5D]">
                     Practice Sessions &amp; Venue Calendar
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#71717A] mt-0.5">
                     Overlapping bookings on the same venue are blocked; editing an approved session requires coordinator re-approval.
                   </p>
                 </div>
@@ -846,20 +888,30 @@ export function ClubDetailPage() {
               {practiceQuery.isLoading ? (
                 <LoadingRows count={3} />
               ) : practiceQuery.data && practiceQuery.data.sessions.length > 0 ? (
-                <Panel className="divide-y divide-slate-100">
+                <Panel className="divide-y divide-[#F1EFF6]">
                   {practiceQuery.data.sessions.map((ps) => (
-                    <div key={ps.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[#312E81] break-words">{ps.purpose}</span>
+                    <div
+                      key={ps.id}
+                      className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#FAF8FC] transition-colors"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-sm font-bold text-[#241F5D] break-words">{ps.purpose}</span>
                           <StatusText status={ps.status} />
                         </div>
-                        <p className="text-xs text-slate-600 tabular-nums">
-                          {ps.date} · {ps.startTime}–{ps.endTime} IST · {ps.venue.name} ·{' '}
-                          {ps.expectedParticipants} expected
+                        <p className="text-xs text-[#52525B] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-[#4F46E5]" />
+                            {ps.date} · {ps.startTime}–{ps.endTime} IST
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#7C3AED]" />
+                            {ps.venue.name}
+                          </span>
+                          <span>· {ps.expectedParticipants} expected</span>
                         </p>
                         {ps.equipment && (
-                          <p className="text-xs text-slate-500 break-words">Equipment: {ps.equipment}</p>
+                          <p className="text-xs text-[#71717A] break-words">Equipment: {ps.equipment}</p>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -921,6 +973,7 @@ export function ClubDetailPage() {
                 </Panel>
               ) : (
                 <EmptyState
+                  icon={<Calendar className="w-5 h-5" />}
                   title="No practice sessions scheduled"
                   description="Approved practice sessions appear on the club calendar here."
                 />
@@ -949,7 +1002,7 @@ export function ClubDetailPage() {
               </option>
             ))}
           </SelectInput>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2.5 pt-2 border-t border-[#F1EFF6]">
             <Button variant="outline" onClick={() => setCoordModalOpen(false)}>
               Cancel
             </Button>
@@ -980,7 +1033,7 @@ export function ClubDetailPage() {
               placeholder="Autonomous Line Follower Calibration"
             />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Date</FieldLabel>
               <Input type="date" value={pDate} onChange={(e) => setPDate(e.target.value)} />
@@ -996,7 +1049,7 @@ export function ClubDetailPage() {
           </div>
 
           {clashSuggestions.length > 0 && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs space-y-2">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 text-xs space-y-2">
               <p className="font-semibold text-amber-900">
                 Venue clash detected! Suggested free slots on {pDate}:
               </p>
@@ -1018,7 +1071,7 @@ export function ClubDetailPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Venue Name</FieldLabel>
               <Input value={pVenueName} onChange={(e) => setPVenueName(e.target.value)} />
@@ -1059,7 +1112,7 @@ export function ClubDetailPage() {
             />
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2.5 pt-3 border-t border-[#F1EFF6]">
             <Button variant="outline" onClick={() => setPracticeOpen(false)}>
               Cancel
             </Button>

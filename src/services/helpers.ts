@@ -195,6 +195,7 @@ export async function requireAuthenticatedActor(): Promise<AuthenticatedActor> {
         semester: null,
         phone: existingPhone,
         disabled: false,
+        mustChangePassword: false,
         createdBy: existingCreatedBy,
       };
 
@@ -271,7 +272,7 @@ export async function requireAuthenticatedActor(): Promise<AuthenticatedActor> {
       reason: `Document users/${currentUser.uid} does not exist and signed-in email does not match ADMIN_EMAIL (${runtimeCfg.adminEmail ?? 'unset'}).`,
     });
     throw new ServiceError(
-      'Account profile not provisioned. Contact the SSP Head (Admin).',
+      'This account has been deleted',
       403,
       'PROFILE_MISSING',
     );

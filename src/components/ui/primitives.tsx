@@ -1,6 +1,15 @@
 import React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Info, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Info,
+  Radio,
+  X,
+} from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -17,15 +26,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', type = 'button', ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary:
-        'bg-[#4F46E5] text-white shadow-xs hover:bg-[#4338CA] focus-visible:ring-[#4F46E5] disabled:bg-slate-300 disabled:text-slate-500',
+        'bg-gradient-to-b from-[#554CEB] to-[#4338CA] text-white shadow-[0_1px_2px_rgba(49,46,129,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] hover:from-[#4F46E5] hover:to-[#3730A3] active:translate-y-[0.5px] focus-visible:ring-[#4F46E5] disabled:from-stone-300 disabled:to-stone-300 disabled:text-stone-500 disabled:shadow-none',
       indigo:
-        'bg-[#312E81] text-white shadow-xs hover:bg-[#252367] focus-visible:ring-[#312E81] disabled:bg-slate-300',
+        'bg-gradient-to-b from-[#3730A3] to-[#27236A] text-white shadow-[0_1px_2px_rgba(24,24,27,0.22)] hover:from-[#312E81] hover:to-[#1E1B4B] focus-visible:ring-[#312E81] disabled:from-stone-300 disabled:to-stone-300',
       secondary:
-        'bg-[#D4A017] text-[#0F172A] font-semibold shadow-xs hover:bg-[#B88912] focus-visible:ring-[#D4A017]',
+        'bg-[#D4A017] text-[#18181B] font-semibold shadow-xs hover:bg-[#BE8E12] focus-visible:ring-[#D4A017]',
       outline:
-        'border border-slate-200 bg-white text-[#0F172A] shadow-xs hover:bg-slate-50 hover:border-slate-300 focus-visible:ring-[#4F46E5]',
-      ghost: 'text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A] focus-visible:ring-[#4F46E5]',
-      danger: 'bg-red-600 text-white shadow-xs hover:bg-red-700 focus-visible:ring-red-600',
+        'border border-[#E2DFEB] bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:bg-[#F7F5FC] hover:border-[#CFC9E2] hover:text-[#241F5D] focus-visible:ring-[#4F46E5]',
+      ghost:
+        'text-[#52525B] hover:bg-[#F3F1FA] hover:text-[#241F5D] focus-visible:ring-[#4F46E5]',
+      danger:
+        'bg-rose-600 text-white shadow-xs hover:bg-rose-700 focus-visible:ring-rose-600',
     };
     const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
       sm: 'min-h-[44px] min-w-[44px] px-3.5 text-sm',
@@ -38,7 +49,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+          'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F5]',
           variants[variant],
           sizes[size],
           className,
@@ -57,7 +68,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      'w-full min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 disabled:bg-slate-100 disabled:text-[#64748B]',
+      'w-full min-h-[44px] rounded-xl border border-[#E2DFEB] bg-white px-3.5 text-base text-[#18181B] placeholder:text-[#9CA3AF] transition-all duration-150 focus:border-[#4F46E5] focus:outline-none focus:ring-3 focus:ring-[#4F46E5]/12 disabled:bg-stone-100 disabled:text-[#71717A]',
       className,
     )}
     {...props}
@@ -72,7 +83,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      'w-full min-h-[88px] rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 disabled:bg-slate-100',
+      'w-full min-h-[92px] rounded-xl border border-[#E2DFEB] bg-white px-3.5 py-2.5 text-base text-[#18181B] placeholder:text-[#9CA3AF] transition-all duration-150 focus:border-[#4F46E5] focus:outline-none focus:ring-3 focus:ring-[#4F46E5]/12 disabled:bg-stone-100',
       className,
     )}
     {...props}
@@ -87,7 +98,7 @@ export const SelectInput = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      'w-full min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 text-base text-[#0F172A] transition-colors focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 disabled:bg-slate-100',
+      'w-full min-h-[44px] rounded-xl border border-[#E2DFEB] bg-white px-3.5 text-base text-[#18181B] transition-all duration-150 focus:border-[#4F46E5] focus:outline-none focus:ring-3 focus:ring-[#4F46E5]/12 disabled:bg-stone-100',
       className,
     )}
     {...props}
@@ -107,9 +118,9 @@ export function FieldLabel({
   required?: boolean;
 }) {
   return (
-    <label htmlFor={htmlFor} className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+    <label htmlFor={htmlFor} className="block text-xs font-semibold tracking-wide text-[#27272A] mb-1.5">
       {children}
-      {required && <span className="text-red-600 ml-0.5">*</span>}
+      {required && <span className="text-rose-600 ml-0.5">*</span>}
     </label>
   );
 }
@@ -124,7 +135,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        'bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]',
+        'bg-white border border-[#E7E5EC] rounded-2xl shadow-[0_1px_3px_rgba(24,24,27,0.04),0_6px_20px_rgba(49,46,129,0.03)]',
         className,
       )}
     >
@@ -139,30 +150,44 @@ export function StatCard({
   hint,
   icon,
   action,
+  tone = 'indigo',
 }: {
   label: string;
   value: React.ReactNode;
   hint?: string;
   icon?: React.ReactNode;
   action?: React.ReactNode;
+  tone?: 'indigo' | 'violet' | 'amber' | 'emerald';
 }) {
+  const toneStyles: Record<'indigo' | 'violet' | 'amber' | 'emerald', string> = {
+    indigo: 'bg-[#EEF2FF] text-[#4F46E5] border-[#DCE2FF]',
+    violet: 'bg-[#F3E8FF] text-[#7C3AED] border-[#E9D5FF]',
+    amber: 'bg-amber-50 text-[#B45309] border-amber-200/80',
+    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+  };
+
   return (
-    <Panel className="p-5 flex flex-col justify-between gap-3">
+    <Panel className="p-5 flex flex-col justify-between gap-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(49,46,129,0.07)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#64748B] truncate">{label}</p>
-          <p className="text-2xl font-bold text-[#0F172A] mt-1.5 tabular-nums tracking-tight">
+          <p className="text-xs font-medium text-[#71717A] truncate">{label}</p>
+          <p className="text-2xl sm:text-[28px] font-bold text-[#18181B] mt-1.5 tabular-nums tracking-tight leading-none">
             {value}
           </p>
-          {hint && <p className="text-xs text-[#64748B] mt-1">{hint}</p>}
+          {hint && <p className="text-xs text-[#71717A] mt-2 leading-relaxed">{hint}</p>}
         </div>
         {icon && (
-          <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0 border border-[#E0E7FF]">
+          <div
+            className={cn(
+              'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border',
+              toneStyles[tone],
+            )}
+          >
             {icon}
           </div>
         )}
       </div>
-      {action && <div className="pt-2 border-t border-slate-100">{action}</div>}
+      {action && <div className="pt-2.5 border-t border-[#F1EFF6]">{action}</div>}
     </Panel>
   );
 }
@@ -170,18 +195,38 @@ export function StatCard({
 export function StatusText({ status }: { status: string }) {
   const normalized = status.toLowerCase();
   const label = status.replace(/_/g, ' ');
+
+  if (normalized === 'ongoing') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold text-[#3730A3] capitalize whitespace-nowrap">
+        <Radio className="w-3.5 h-3.5 shrink-0 text-[#4F46E5]" />
+        Live Ongoing
+      </span>
+    );
+  }
+
+  if (normalized === 'completed') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-stone-100 border border-stone-200 px-2.5 py-0.5 text-xs font-medium text-stone-700 capitalize whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-stone-500" />
+        Completed
+      </span>
+    );
+  }
+
   if (
-    ['approved', 'published', 'issued', 'valid', 'registered', 'active', 'completed', 'created'].includes(
+    ['approved', 'published', 'issued', 'valid', 'registered', 'active', 'created'].includes(
       normalized,
     )
   ) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-xs font-medium text-emerald-700 capitalize whitespace-nowrap">
-        <CheckCircle2 className="w-4 h-4 shrink-0" />
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-0.5 text-xs font-medium text-emerald-800 capitalize whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
         {label}
       </span>
     );
   }
+
   if (
     [
       'pending',
@@ -191,28 +236,30 @@ export function StatusText({ status }: { status: string }) {
       'waitlisted',
       'info_requested',
       'changes_requested',
-      'ongoing',
       'repaired',
       'skipped',
     ].includes(normalized)
   ) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-xs font-medium text-amber-800 capitalize whitespace-nowrap">
-        <Info className="w-4 h-4 shrink-0" />
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50/90 border border-amber-200/80 px-2.5 py-0.5 text-xs font-medium text-amber-800 capitalize whitespace-nowrap">
+        <Clock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
         {label}
       </span>
     );
   }
+
   if (['rejected', 'revoked', 'suspended', 'cancelled', 'disabled', 'failed', 'error'].includes(normalized)) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-red-50 border border-red-200/80 px-2 py-0.5 text-xs font-medium text-red-700 capitalize whitespace-nowrap">
-        <AlertCircle className="w-4 h-4 shrink-0" />
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50/90 border border-rose-200/80 px-2.5 py-0.5 text-xs font-medium text-rose-700 capitalize whitespace-nowrap">
+        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
         {label}
       </span>
     );
   }
+
   return (
-    <span className="inline-flex items-center rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-medium text-[#64748B] capitalize whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F3FA] border border-[#E4E0EE] px-2.5 py-0.5 text-xs font-medium text-[#52525B] capitalize whitespace-nowrap">
+      <Info className="w-3.5 h-3.5 shrink-0 text-[#71717A]" />
       {label}
     </span>
   );
@@ -236,21 +283,21 @@ export function Modal({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[1px]" />
+        <DialogPrimitive.Overlay className="ssp-overlay-enter fixed inset-0 z-50 bg-[#18181B]/45 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
           className={cn(
-            'fixed bottom-0 left-0 right-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 z-50 w-full sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xl max-h-[88dvh] sm:max-h-[90vh] overflow-y-auto focus:outline-none',
+            'ssp-dialog-enter fixed bottom-0 left-0 right-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 z-50 w-full sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 rounded-t-3xl sm:rounded-2xl border border-[#E7E5EC] bg-white p-5 sm:p-6 shadow-[0_24px_64px_rgba(24,24,27,0.18)] max-h-[88dvh] sm:max-h-[90vh] overflow-y-auto focus:outline-none',
             maxWidth,
           )}
         >
-          <div className="sm:hidden w-10 h-1 rounded-full bg-slate-300 mx-auto mb-3" aria-hidden="true" />
-          <div className="flex items-start justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-stone-300 mx-auto mb-3.5" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-3 pb-4 mb-5 border-b border-[#F1EFF6]">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-lg font-bold text-[#312E81] break-words">
+              <DialogPrimitive.Title className="text-lg font-bold text-[#241F5D] break-words">
                 {title}
               </DialogPrimitive.Title>
               {description && (
-                <DialogPrimitive.Description className="text-sm text-[#64748B] mt-1 break-words">
+                <DialogPrimitive.Description className="text-sm text-[#71717A] mt-1 break-words leading-relaxed">
                   {description}
                 </DialogPrimitive.Description>
               )}
@@ -258,7 +305,7 @@ export function Modal({
             <DialogPrimitive.Close
               aria-label="Close dialog"
               title="Close dialog"
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] shrink-0 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-[#71717A] hover:bg-[#F5F3FF] hover:text-[#241F5D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] shrink-0 cursor-pointer transition-colors"
             >
               <X className="w-5 h-5" />
             </DialogPrimitive.Close>
@@ -322,7 +369,7 @@ export function PaginationBar({
   if (total === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 text-xs sm:text-sm text-[#64748B]">
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#EFECF6] text-xs sm:text-sm text-[#71717A]">
       <span className="tabular-nums">
         Showing {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)} of{' '}
         {total}
@@ -337,7 +384,7 @@ export function PaginationBar({
           <ChevronLeft className="w-4 h-4" />
           Previous
         </Button>
-        <span className="px-2 tabular-nums text-xs font-medium text-[#0F172A]">
+        <span className="px-2.5 tabular-nums text-xs font-semibold text-[#18181B]">
           Page {page} of {totalPages}
         </span>
         <Button
@@ -360,13 +407,13 @@ export function LoadingRows({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="h-14 rounded-xl bg-white border border-slate-200/80 px-4 flex items-center justify-between gap-4 animate-pulse"
+          className="h-16 rounded-2xl bg-white border border-[#E7E5EC] px-4 flex items-center justify-between gap-4 animate-pulse"
         >
-          <div className="space-y-2 flex-1 min-w-0">
-            <div className="h-3.5 w-1/3 rounded bg-slate-200/70" />
-            <div className="h-2.5 w-1/2 rounded bg-slate-100" />
+          <div className="space-y-2.5 flex-1 min-w-0">
+            <div className="h-3.5 w-1/3 rounded-md bg-[#ECEAF4]" />
+            <div className="h-2.5 w-1/2 rounded-md bg-[#F4F2FA]" />
           </div>
-          <div className="h-6 w-20 rounded bg-slate-100 shrink-0" />
+          <div className="h-7 w-20 rounded-lg bg-[#F4F2FA] shrink-0" />
         </div>
       ))}
     </div>
@@ -385,15 +432,15 @@ export function EmptyState({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+    <div className="rounded-2xl border border-dashed border-[#D8D4E6] bg-white/80 px-6 py-12 text-center">
       {icon && (
-        <div className="w-10 h-10 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center mx-auto mb-3">
+        <div className="w-11 h-11 rounded-2xl bg-[#EEF2FF] border border-[#DCE2FF] text-[#4F46E5] flex items-center justify-center mx-auto mb-3.5">
           {icon}
         </div>
       )}
-      <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
-      <p className="text-sm text-[#64748B] mt-1 max-w-md mx-auto">{description}</p>
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
+      <h3 className="text-base font-semibold text-[#18181B]">{title}</h3>
+      <p className="text-sm text-[#71717A] mt-1.5 max-w-md mx-auto leading-relaxed">{description}</p>
+      {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
   );
 }
@@ -408,10 +455,10 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm text-rose-800"
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
         <span className="break-words">{message}</span>
       </div>
       {onRetry && (

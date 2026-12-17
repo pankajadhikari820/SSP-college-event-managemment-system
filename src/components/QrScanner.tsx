@@ -66,14 +66,14 @@ export function QrScanner({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <div className="rounded-2xl border border-[#E7E5EC] bg-[#F7F5FC] p-4 sm:p-5">
         <div
           id={scannerDomId}
-          className="w-full max-w-[280px] sm:max-w-xs mx-auto rounded-lg overflow-hidden bg-slate-900/5 [&_video]:w-full [&_video]:h-auto [&_video]:max-w-full"
+          className="w-full max-w-[280px] sm:max-w-xs mx-auto rounded-xl overflow-hidden bg-[#18181B]/5 [&_video]:w-full [&_video]:h-auto [&_video]:max-w-full"
         />
         {!scanning ? (
           <div className="text-center py-4 space-y-3">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#52525B]">
               Scan the 30-second rotating QR displayed by the event or practice organizer.
             </p>
             <Button onClick={() => void startCamera()} disabled={disabled}>
@@ -90,7 +90,7 @@ export function QrScanner({
           </div>
         )}
         {cameraError && (
-          <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 break-words">
+          <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 break-words">
             {cameraError}
           </p>
         )}

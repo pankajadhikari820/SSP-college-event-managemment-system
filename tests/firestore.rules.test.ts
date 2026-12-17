@@ -30,14 +30,17 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     }
   });
 
-  it('reads role and disabled status from users/{uid} rather than Firebase custom claims', () => {
+  it('reads role, disabled, and mustChangePassword status from users/{uid} rather than Firebase custom claims', () => {
     expect(rulesContent).not.toContain('request.auth.token.role');
     expect(rulesContent).toContain('get(/databases/$(database)/documents/users/$(request.auth.uid)).data');
     expect(rulesContent).toContain('userDoc().disabled == false');
+    expect(rulesContent).toContain('hasCompletedPasswordSetup()');
+    expect(rulesContent).toContain("!('mustChangePassword' in userDoc()) || userDoc().mustChangePassword == false");
     expect(rulesContent).toContain('userDoc().role');
   });
 
-  it('prevents users from modifying their own role or disabled status and restricts bootstrap self-repair to ADMIN_EMAIL', () => {
+  it('prevents users from modifying their own role or disabled status, enforces first-login mustChangePassword completion, and restricts bootstrap self-repair to ADMIN_EMAIL', () => {
+    expect(rulesContent).toContain("'mustChangePassword'");
     const usersBlock = getMatchBlock('users');
     expect(usersBlock).toContain('allow update: if isValidId(uid)');
     expect(usersBlock).toContain('isBootstrapPending()');
@@ -45,6 +48,9 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(usersBlock).toContain('incoming().role == existing().role');
     expect(usersBlock).toContain('incoming().disabled == existing().disabled');
     expect(usersBlock).toContain("affectedKeys().hasOnly(['name', 'department', 'semester', 'phone', 'updatedAt'])");
+    expect(usersBlock).toContain('existing().mustChangePassword == true');
+    expect(usersBlock).toContain('incoming().mustChangePassword == false');
+    expect(usersBlock).toContain("affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])");
     expect(rulesContent).toContain('request.auth.token.email.lower() == bootstrapDoc().adminEmail.lower()');
   });
 
@@ -78,6 +84,7 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
 
     const qrSecretsBlock = getMatchBlock('attendanceQrSecrets');
     expect(qrSecretsBlock).toContain("'take_attendance'");
+    expect(qrSecretsBlock).toContain('existsAfter(/databases/$(database)/documents/attendanceSessions/$(sessionId))');
     expect(qrSecretsBlock).not.toContain('allow list: if isActiveUser()');
 
     const auditLogsBlock = getMatchBlock('auditLogs');
@@ -85,22 +92,68 @@ describe('Firestore Security Rules & Blueprint Invariants (Client-SDK Only)', ()
     expect(auditLogsBlock).toContain('allow update, delete: if false;');
   });
 
-  it('blocks self-approval on events, certificates, memberships, and position assignments, and verifies QR token hash on check-in', () => {
+  it('protects attendance sessions and check-ins against null token hash bypass, out-of-bounds GPS, target mismatch, and student-officer self-manual-correction', () => {
+    const sessionsBlock = getMatchBlock('attendanceSessions');
+    expect(sessionsBlock).toContain(".data.status in ['published', 'ongoing']");
+    expect(sessionsBlock).toContain(".data.status == 'approved'");
+
+    const attendanceBlock = getMatchBlock('attendance');
+    expect(attendanceBlock).toContain('incoming().scannedTokenHash is string');
+    expect(attendanceBlock).toContain('incoming().scannedTokenHash.size() >= 32');
+    expect(attendanceBlock).toContain('.data.activeTokenHash is string');
+    expect(attendanceBlock).toContain('.data.previousTokenHash is string');
+    expect(attendanceBlock).toContain('incoming().scannedTokenHash ==');
+    expect(attendanceBlock).toContain('.data.type == incoming().type');
+    expect(attendanceBlock).toContain('.data.targetId == incoming().targetId');
+    expect(attendanceBlock).toContain('incoming().gpsAccuracyMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.maxGpsAccuracyMeters');
+    expect(attendanceBlock).toContain('incoming().distanceMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.venue.radiusMeters');
+    expect(attendanceBlock).toContain('(isAdmin() || isClubCoordinator(incoming().clubId) || incoming().uid != request.auth.uid)');
+  });
+
+  it('protects certificates against unapproved events, workflow bypass, self-verification, and requires atomic publicCertificates sync', () => {
     const eventsBlock = getMatchBlock('events');
     expect(eventsBlock).toContain('existing().createdBy != request.auth.uid');
 
     const certificatesBlock = getMatchBlock('certificates');
+    expect(certificatesBlock).toContain("events/$(incoming().eventId)).data.status in ['published', 'ongoing', 'completed']");
+    expect(certificatesBlock).toContain("incoming().clubId is string && incoming().status == 'pending_coordinator'");
+    expect(certificatesBlock).toContain("incoming().verifiedBy == null");
+    expect(certificatesBlock).toContain("incoming().approvedBy == null");
     expect(certificatesBlock).toContain('existing().submittedBy != request.auth.uid');
+    expect(certificatesBlock).toContain('existing().uid != request.auth.uid');
+    expect(certificatesBlock).toContain('existsAfter(/databases/$(database)/documents/publicCertificates/$(existing().certificateNumber))');
+    expect(certificatesBlock).toContain("getAfter(/databases/$(database)/documents/publicCertificates/$(existing().certificateNumber)).data.status == 'revoked'");
 
     const membershipsBlock = getMatchBlock('memberships');
     expect(membershipsBlock).toContain('existing().uid != request.auth.uid');
 
     const posAssignmentsBlock = getMatchBlock('positionAssignments');
     expect(posAssignmentsBlock).toContain('incoming().uid != request.auth.uid');
+  });
 
-    const attendanceBlock = getMatchBlock('attendance');
-    expect(attendanceBlock).toContain('incoming().scannedTokenHash ==');
-    expect(attendanceBlock).toContain('.data.activeTokenHash');
-    expect(attendanceBlock).toContain('.data.previousTokenHash');
+  it('enforces permanent deletion rules (students/teachers only, never admin or self), deletedUsers isolation, waitlist promotion on delete, and keeps attendance/certificates undeletable', () => {
+    const usersBlock = getMatchBlock('users');
+    expect(usersBlock).toContain("allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid && existing().role != 'admin';");
+
+    const dirBlock = getMatchBlock('directoryProfiles');
+    expect(dirBlock).toContain("allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid && existing().role != 'admin';");
+
+    const deletedUsersBlock = getMatchBlock('deletedUsers');
+    expect(deletedUsersBlock).toContain('allow get, list: if isAdmin();');
+    expect(deletedUsersBlock).toContain('isValidDeletedUser(incoming())');
+    expect(rulesContent).toContain("d.role in ['student', 'teacher']");
+    expect(deletedUsersBlock).toContain('uid != request.auth.uid');
+
+    expect(getMatchBlock('memberships')).toContain('allow delete: if isValidCompositeId(membershipId) && isAdmin();');
+    expect(getMatchBlock('positionAssignments')).toContain('allow delete: if isValidId(assignmentId) && isAdmin();');
+    expect(getMatchBlock('facultyAssignments')).toContain('allow delete: if isValidId(assignmentId) && isAdmin();');
+    expect(getMatchBlock('notifications')).toContain('allow delete: if isValidId(notificationId) && isAdmin();');
+    expect(getMatchBlock('registrations')).toContain('allow delete: if isValidCompositeId(registrationId) && isAdmin();');
+    expect(getMatchBlock('eventWaitlist')).toContain('allow delete: if isValidCompositeId(waitlistId) && isAdmin();');
+
+    // Preserved historical records remain undeletable
+    expect(getMatchBlock('certificates')).toContain('allow delete: if false;');
+    expect(getMatchBlock('publicCertificates')).toContain('allow delete: if false;');
+    expect(getMatchBlock('attendance')).toContain('allow update, delete: if false;');
   });
 });

@@ -96,7 +96,7 @@ export function CertificatesPage() {
       <Panel className="p-4">
         <div className="grid sm:grid-cols-12 gap-3">
           <div className="sm:col-span-6 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => {
@@ -104,7 +104,7 @@ export function CertificatesPage() {
                 setPage(1);
               }}
               placeholder="Search certificate ID, recipient, Student ID, or event..."
-              className="pl-9"
+              className="pl-10"
               aria-label="Search certificates"
             />
           </div>
@@ -150,25 +150,27 @@ export function CertificatesPage() {
         <ErrorBanner message={certsQuery.error.message} onRetry={() => void certsQuery.refetch()} />
       ) : paged.length > 0 ? (
         <Panel className="overflow-hidden">
-          <div className="md:hidden divide-y divide-slate-100">
+          <div className="md:hidden divide-y divide-[#F1EFF6]">
             {paged.map((c) => (
               <div key={c.id} className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono font-semibold text-[#4F46E5] break-all">{c.certificateNumber}</p>
-                    <p className="font-semibold text-sm text-[#0F172A] mt-0.5">{c.recipientName}</p>
-                    <p className="font-mono text-[#64748B]">{c.recipientStudentId || '—'}</p>
+                    <p className="font-mono font-semibold text-[#4F46E5] break-all">
+                      {c.certificateNumber}
+                    </p>
+                    <p className="font-semibold text-sm text-[#18181B] mt-0.5">{c.recipientName}</p>
+                    <p className="font-mono text-[#71717A]">{c.recipientStudentId || '—'}</p>
                   </div>
                   <StatusText status={c.status} />
                 </div>
                 <div>
-                  <p className="font-medium text-[#0F172A]">{c.eventTitle}</p>
-                  <p className="text-[#64748B] capitalize">
+                  <p className="font-medium text-[#18181B]">{c.eventTitle}</p>
+                  <p className="text-[#71717A] capitalize">
                     {c.type === 'custom' && c.customTitle ? c.customTitle : c.type} ·{' '}
                     {formatISTDate(c.eventDate)}
                   </p>
                   {c.revokeReason && (
-                    <p className="text-xs text-red-600 mt-1">{c.revokeReason}</p>
+                    <p className="text-xs text-rose-600 mt-1">{c.revokeReason}</p>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -243,41 +245,41 @@ export function CertificatesPage() {
 
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#F8FAFC] border-b border-slate-200 text-xs text-[#64748B]">
+              <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] text-xs text-[#71717A]">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Certificate ID</th>
-                  <th className="py-3 px-4 font-semibold">Recipient</th>
-                  <th className="py-3 px-4 font-semibold">Event &amp; Type</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                  <th className="py-3.5 px-4 font-semibold">Certificate ID</th>
+                  <th className="py-3.5 px-4 font-semibold">Recipient</th>
+                  <th className="py-3.5 px-4 font-semibold">Event &amp; Type</th>
+                  <th className="py-3.5 px-4 font-semibold">Status</th>
+                  <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#F1EFF6]">
                 {paged.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#F8FAFC]/70">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-[#312E81]">
+                  <tr key={c.id} className="hover:bg-[#FAF8FC] transition-colors">
+                    <td className="py-3.5 px-4 font-mono text-xs font-semibold text-[#241F5D]">
                       {c.certificateNumber}
                     </td>
-                    <td className="py-3 px-4">
-                      <p className="font-medium text-[#0F172A]">{c.recipientName}</p>
-                      <p className="text-xs text-[#64748B] font-mono">
+                    <td className="py-3.5 px-4">
+                      <p className="font-semibold text-[#18181B]">{c.recipientName}</p>
+                      <p className="text-xs text-[#71717A] font-mono">
                         {c.recipientStudentId || '—'}
                       </p>
                     </td>
-                    <td className="py-3 px-4 text-xs">
-                      <p className="font-medium text-[#0F172A]">{c.eventTitle}</p>
-                      <p className="text-[#64748B] capitalize">
+                    <td className="py-3.5 px-4 text-xs">
+                      <p className="font-semibold text-[#18181B]">{c.eventTitle}</p>
+                      <p className="text-[#71717A] capitalize">
                         {c.type === 'custom' && c.customTitle ? c.customTitle : c.type} ·{' '}
                         {formatISTDate(c.eventDate)}
                       </p>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-4">
                       <StatusText status={c.status} />
                       {c.revokeReason && (
-                        <p className="text-xs text-red-600 mt-0.5">{c.revokeReason}</p>
+                        <p className="text-xs text-rose-600 mt-0.5">{c.revokeReason}</p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                       {(role === 'teacher' || role === 'admin') &&
                         c.status === 'pending_coordinator' &&
                         c.submittedBy !== myUid && (
@@ -367,6 +369,7 @@ export function CertificatesPage() {
         </Panel>
       ) : (
         <EmptyState
+          icon={<Award className="w-5 h-5" />}
           title="No certificates found"
           description="Organizers submit verified attendees from completed events on the Events page."
         />

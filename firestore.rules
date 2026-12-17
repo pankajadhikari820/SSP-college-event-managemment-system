@@ -47,8 +47,12 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function hasCompletedPasswordSetup() {
+      return !('mustChangePassword' in userDoc()) || userDoc().mustChangePassword == false;
+    }
+
     function isActiveUser() {
-      return hasUserDoc() && userDoc().disabled == false;
+      return hasUserDoc() && userDoc().disabled == false && hasCompletedPasswordSetup();
     }
 
     function userRole() {
@@ -114,7 +118,7 @@ service cloud.firestore {
 
     function isValidUser(d) {
       return d.keys().hasAll(['uid', 'email', 'name', 'role', 'disabled', 'createdAt', 'updatedAt', 'createdBy'])
-        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'studentId', 'department', 'semester', 'phone', 'disabled', 'createdAt', 'updatedAt', 'createdBy'])
+        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'studentId', 'department', 'semester', 'phone', 'disabled', 'mustChangePassword', 'createdAt', 'updatedAt', 'createdBy'])
         && isValidId(d.uid)
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
@@ -124,6 +128,7 @@ service cloud.firestore {
         && (!('semester' in d) || d.semester == null || (d.semester is number && d.semester >= 1 && d.semester <= 12))
         && (!('phone' in d) || d.phone == null || (d.phone is string && d.phone.size() <= 24))
         && d.disabled is bool
+        && (!('mustChangePassword' in d) || d.mustChangePassword is bool)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp
         && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128;
@@ -141,6 +146,18 @@ service cloud.firestore {
         && (!('semester' in d) || d.semester == null || (d.semester is number && d.semester >= 1 && d.semester <= 12))
         && d.disabled is bool
         && d.updatedAt is timestamp;
+    }
+
+    function isValidDeletedUser(d) {
+      return d.keys().hasAll(['uid', 'email', 'name', 'role', 'deletedAt', 'deletedBy'])
+        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'studentId', 'deletedAt', 'deletedBy'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && d.role in ['student', 'teacher']
+        && (!('studentId' in d) || d.studentId == null || (d.studentId is string && d.studentId.size() <= 40))
+        && d.deletedAt is timestamp
+        && isValidId(d.deletedBy);
     }
 
     function isValidClub(d) {
@@ -612,16 +629,47 @@ service cloud.firestore {
             && incoming().role == existing().role
             && incoming().disabled == existing().disabled
             && incoming().studentId == existing().studentId
+            && (!('mustChangePassword' in incoming()) || incoming().mustChangePassword == false)
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'semester', 'phone', 'updatedAt'])
+          ) ||
+          (
+            hasUserDoc()
+            && userDoc().disabled == false
+            && request.auth.uid == uid
+            && ('mustChangePassword' in existing())
+            && existing().mustChangePassword == true
+            && ('mustChangePassword' in incoming())
+            && incoming().mustChangePassword == false
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().disabled == existing().disabled
+            && incoming().createdAt == existing().createdAt
+            && incoming().createdBy == existing().createdBy
+            && incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])
           ) ||
           (
             isDesignatedBootstrapAdminEmail()
             && request.auth.uid == uid
             && incoming().role == 'admin'
             && incoming().disabled == false
+            && (!('mustChangePassword' in incoming()) || incoming().mustChangePassword == false)
           )
         );
-      allow delete: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid && existing().role != 'admin';
+    }
+
+    // Deleted users tombstone: tracks permanently deleted students & teachers for UID reuse on re-add
+    match /deletedUsers/{uid} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(uid)
+        && isAdmin()
+        && isValidDeletedUser(incoming())
+        && incoming().uid == uid
+        && incoming().deletedBy == request.auth.uid
+        && incoming().deletedAt == request.time
+        && uid != request.auth.uid;
+      allow delete: if isValidId(uid) && isAdmin();
     }
 
     // Staff directory projection (no phone numbers); readable by Admin, Teachers, or owner
@@ -645,7 +693,7 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid && existing().role != 'admin';
     }
 
     // Clubs: public visibility readable openly; campus_only readable by active users; Admin edits; coordinator/manage_members updates memberCount atomically
@@ -817,7 +865,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['positionId', 'positionTitle', 'permissions', 'updatedAt'])
           )
         );
-      allow delete: if false;
+      allow delete: if isValidCompositeId(membershipId) && isAdmin();
     }
 
     // Club Officer Positions & History
@@ -859,7 +907,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'endedAt', 'updatedAt'])
         && (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_members'));
-      allow delete: if false;
+      allow delete: if isValidId(assignmentId) && isAdmin();
     }
 
     match /facultyAssignments/{assignmentId} {
@@ -884,7 +932,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'endedAt', 'updatedAt'])
         && isAdmin();
-      allow delete: if false;
+      allow delete: if isValidId(assignmentId) && isAdmin();
     }
 
     // Events: public read for published/ongoing/completed public events; state transitions & no-self-approval enforced by rules
@@ -975,12 +1023,17 @@ service cloud.firestore {
             && existing().status == 'published'
             && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'waitlistCount', 'updatedAt'])
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.updatedAt == request.time
+          ) ||
+          // Action 6: Admin seat/waitlist count reconciliation during permanent user deletion
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'waitlistCount', 'updatedAt'])
           )
         );
       allow delete: if false;
     }
 
-    // Registrations (eventId_uid): student registers/cancels self; atomic FIFO waitlist promotion allowed only during own cancellation
+    // Registrations (eventId_uid): student registers/cancels self; atomic FIFO waitlist promotion allowed during own cancellation or admin deletion
     match /registrations/{registrationId} {
       allow get: if isValidCompositeId(registrationId) && (
         isAdmin() ||
@@ -1043,13 +1096,21 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'updatedAt'])
             && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'cancelled'
           ) ||
+          // Admin promotes waitlisted peer when freeing a deleted user's confirmed seat
+          (
+            isAdmin()
+            && existing().status == 'waitlisted'
+            && incoming().status == 'registered'
+            && incoming().waitlistPosition == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'updatedAt'])
+          ) ||
           // Organizer / Coordinator / Admin marks verified participation
           (
             (isAdmin() || isClubCoordinator(existing().clubId) || hasClubPermission(existing().clubId, 'manage_events'))
             && incoming().diff(existing()).affectedKeys().hasOnly(['verifiedParticipation', 'updatedAt'])
           )
         );
-      allow delete: if false;
+      allow delete: if isValidCompositeId(registrationId) && isAdmin();
     }
 
     // PII-free Waitlist queue (eventId_uid) for FIFO Queue ordering
@@ -1079,9 +1140,14 @@ service cloud.firestore {
             && existing().status == 'waiting'
             && incoming().status == 'promoted'
             && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+          ) ||
+          (
+            isAdmin()
+            && existing().status == 'waiting'
+            && incoming().status in ['promoted', 'cancelled']
           )
         );
-      allow delete: if false;
+      allow delete: if isValidCompositeId(waitlistId) && isAdmin();
     }
 
     // Teams
@@ -1153,6 +1219,23 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
+          (
+            incoming().type == 'EVENT'
+            && exists(/databases/$(database)/documents/events/$(incoming().targetId))
+            && get(/databases/$(database)/documents/events/$(incoming().targetId)).data.status in ['published', 'ongoing']
+            && (
+              (get(/databases/$(database)/documents/events/$(incoming().targetId)).data.type == 'college' && (!('clubId' in incoming()) || incoming().clubId == null)) ||
+              (get(/databases/$(database)/documents/events/$(incoming().targetId)).data.type == 'club' && incoming().clubId == get(/databases/$(database)/documents/events/$(incoming().targetId)).data.clubId)
+            )
+          ) ||
+          (
+            incoming().type == 'PRACTICE'
+            && exists(/databases/$(database)/documents/practiceSessions/$(incoming().targetId))
+            && get(/databases/$(database)/documents/practiceSessions/$(incoming().targetId)).data.status == 'approved'
+            && incoming().clubId == get(/databases/$(database)/documents/practiceSessions/$(incoming().targetId)).data.clubId
+          )
+        )
+        && (
           isAdmin() ||
           isClubCoordinator(incoming().clubId) ||
           hasClubPermission(incoming().clubId, 'take_attendance')
@@ -1183,6 +1266,7 @@ service cloud.firestore {
         && incoming().sessionId == sessionId
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/attendanceSessions/$(sessionId))
         && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'take_attendance'));
       allow update, delete: if false;
     }
@@ -1207,6 +1291,20 @@ service cloud.firestore {
         && incoming().id == attendanceId
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId))
+        && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.type == incoming().type
+        && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.targetId == incoming().targetId
+        && (
+          (
+            (!('clubId' in get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data)
+              || get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.clubId == null)
+            && (!('clubId' in incoming()) || incoming().clubId == null)
+          ) ||
+          (
+            'clubId' in get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data
+            && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.clubId is string
+            && incoming().clubId == get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.clubId
+          )
+        )
         && (
           // Student QR + GPS check-in
           (
@@ -1216,10 +1314,29 @@ service cloud.firestore {
             && incoming().method == 'qr_gps'
             && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.active == true
             && 'scannedTokenHash' in incoming()
+            && incoming().scannedTokenHash is string
+            && incoming().scannedTokenHash.size() >= 32
+            && incoming().scannedTokenHash.size() <= 128
             && (
-              incoming().scannedTokenHash == get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.activeTokenHash ||
-              incoming().scannedTokenHash == get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.previousTokenHash
+              (
+                'activeTokenHash' in get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data
+                && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.activeTokenHash is string
+                && incoming().scannedTokenHash == get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.activeTokenHash
+              ) ||
+              (
+                'previousTokenHash' in get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data
+                && get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.previousTokenHash is string
+                && incoming().scannedTokenHash == get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.previousTokenHash
+              )
             )
+            && 'gpsAccuracyMeters' in incoming()
+            && incoming().gpsAccuracyMeters is number
+            && incoming().gpsAccuracyMeters >= 0
+            && incoming().gpsAccuracyMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.maxGpsAccuracyMeters
+            && 'distanceMeters' in incoming()
+            && incoming().distanceMeters is number
+            && incoming().distanceMeters >= 0
+            && incoming().distanceMeters <= get(/databases/$(database)/documents/attendanceSessions/$(incoming().sessionId)).data.venue.radiusMeters
             && (
               (
                 incoming().type == 'EVENT'
@@ -1232,9 +1349,10 @@ service cloud.firestore {
               )
             )
           ) ||
-          // Organizer / Coordinator / Admin manual correction (requires reason)
+          // Organizer / Coordinator / Admin manual correction (requires reason; student officers cannot self-mark)
           (
             (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'take_attendance'))
+            && (isAdmin() || isClubCoordinator(incoming().clubId) || incoming().uid != request.auth.uid)
             && incoming().markedBy == request.auth.uid
             && incoming().method == 'manual_correction'
             && 'manualReason' in incoming()
@@ -1263,7 +1381,21 @@ service cloud.firestore {
         && certificateId == incoming().eventId + '_' + incoming().uid + '_' + incoming().type
         && incoming().id == certificateId
         && incoming().submittedBy == request.auth.uid
-        && incoming().status in ['pending_coordinator', 'pending_admin']
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status in ['published', 'ongoing', 'completed']
+        && (
+          (get(/databases/$(database)/documents/events/$(incoming().eventId)).data.type == 'college' && (!('clubId' in incoming()) || incoming().clubId == null)) ||
+          (get(/databases/$(database)/documents/events/$(incoming().eventId)).data.type == 'club' && incoming().clubId == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId)
+        )
+        && (
+          (incoming().clubId is string && incoming().status == 'pending_coordinator') ||
+          ((!('clubId' in incoming()) || incoming().clubId == null) && isAdmin() && incoming().status == 'pending_admin')
+        )
+        && (!('verifiedBy' in incoming()) || incoming().verifiedBy == null)
+        && (!('approvedBy' in incoming()) || incoming().approvedBy == null)
+        && (!('issuedAt' in incoming()) || incoming().issuedAt == null)
+        && (!('revokedAt' in incoming()) || incoming().revokedAt == null)
+        && (!('revokeReason' in incoming()) || incoming().revokeReason == null)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (isAdmin() || isClubCoordinator(incoming().clubId) || hasClubPermission(incoming().clubId, 'manage_events'));
@@ -1272,28 +1404,32 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().certificateNumber == existing().certificateNumber
         && incoming().eventId == existing().eventId
+        && incoming().clubId == existing().clubId
         && incoming().uid == existing().uid
         && incoming().type == existing().type
         && incoming().submittedBy == existing().submittedBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Coordinator verifies (no self-verification)
+          // Coordinator verifies (no self-verification or verifying own certificate)
           (
             (isClubCoordinator(existing().clubId) || isAdmin())
             && existing().submittedBy != request.auth.uid
+            && existing().uid != request.auth.uid
             && existing().status == 'pending_coordinator'
             && incoming().status == 'pending_admin'
             && incoming().verifiedBy == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedBy', 'updatedAt'])
           ) ||
-          // Admin approves -> issued (no self-approval for club certs)
+          // Admin approves -> issued (no self-approval for club certs; writes publicCertificates atomically)
           (
             isAdmin()
             && (!(existing().clubId is string) || existing().submittedBy != request.auth.uid)
             && existing().status in ['pending_coordinator', 'pending_admin']
             && incoming().status == 'issued'
             && incoming().approvedBy == request.auth.uid
+            && incoming().issuedAt is string && incoming().issuedAt.size() >= 10 && incoming().issuedAt.size() <= 64
+            && existsAfter(/databases/$(database)/documents/publicCertificates/$(existing().certificateNumber))
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'issuedAt', 'updatedAt'])
           ) ||
           // Coordinator or Admin rejects
@@ -1303,12 +1439,14 @@ service cloud.firestore {
             && incoming().status == 'rejected'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokeReason', 'updatedAt'])
           ) ||
-          // Admin revokes issued certificate with reason
+          // Admin revokes issued certificate with reason & updates publicCertificates atomically
           (
             isAdmin()
             && existing().status == 'issued'
             && incoming().status == 'revoked'
             && 'revokeReason' in incoming() && incoming().revokeReason is string && incoming().revokeReason.size() >= 4
+            && incoming().revokedAt is string && incoming().revokedAt.size() >= 10 && incoming().revokedAt.size() <= 64
+            && getAfter(/databases/$(database)/documents/publicCertificates/$(existing().certificateNumber)).data.status == 'revoked'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokeReason', 'revokedAt', 'updatedAt'])
           )
         );
@@ -1342,7 +1480,7 @@ service cloud.firestore {
         && existing().uid == request.auth.uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
         && incoming().read == true;
-      allow delete: if false;
+      allow delete: if isValidId(notificationId) && isAdmin();
     }
 
     // Announcements: published college public; club announcements restricted to club/campus

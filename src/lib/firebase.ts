@@ -3,7 +3,6 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   inMemoryPersistence,
-  sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -18,6 +17,8 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
+
+export const DEFAULT_INITIAL_PASSWORD = 'admin123';
 
 const effectiveProjectId =
   import.meta.env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId;
@@ -71,45 +72,27 @@ export async function getSecondaryProvisionerAuth(): Promise<Auth> {
   return secondaryAuthInstance;
 }
 
-function generateTemporaryPassword(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
-  const bytes = new Uint8Array(24);
-  globalThis.crypto.getRandomValues(bytes);
-  let pwd = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    pwd += alphabet[bytes[i] % alphabet.length];
-  }
-  return pwd;
-}
-
 /**
- * Provisions a new Firebase Auth account via the isolated secondary app instance,
- * dispatches a Firebase password setup/reset email, and immediately signs out the secondary user.
+ * Provisions a new Firebase Auth account via the isolated secondary app instance
+ * using DEFAULT_INITIAL_PASSWORD ("admin123") without emailing reset links,
+ * and immediately signs out the secondary user so the Admin session stays intact.
  */
 export async function provisionAuthAccountViaSecondaryApp(
   email: string,
   displayName: string,
-  password?: string,
-): Promise<{ uid: string; resetEmailSent: boolean; alreadyExistedInAuth: boolean }> {
+  repairFallbackPassword?: string,
+): Promise<{ uid: string; alreadyExistedInAuth: boolean }> {
   const secAuth = await getSecondaryProvisionerAuth();
   const normalizedEmail = email.trim().toLowerCase();
-  const explicitPassword = password?.trim() ?? '';
-  const hasExplicitPassword = explicitPassword.length >= 6;
-  const effectivePassword = hasExplicitPassword ? explicitPassword : generateTemporaryPassword();
 
   try {
-    const cred = await createUserWithEmailAndPassword(secAuth, normalizedEmail, effectivePassword);
+    const cred = await createUserWithEmailAndPassword(
+      secAuth,
+      normalizedEmail,
+      DEFAULT_INITIAL_PASSWORD,
+    );
     await updateProfile(cred.user, { displayName: displayName.trim() });
-    let resetEmailSent = false;
-    if (!hasExplicitPassword) {
-      try {
-        await sendPasswordResetEmail(secAuth, normalizedEmail);
-        resetEmailSent = true;
-      } catch {
-        resetEmailSent = false;
-      }
-    }
-    return { uid: cred.user.uid, resetEmailSent, alreadyExistedInAuth: false };
+    return { uid: cred.user.uid, alreadyExistedInAuth: false };
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     const msg = err instanceof Error ? err.message : String(err);
@@ -117,26 +100,30 @@ export async function provisionAuthAccountViaSecondaryApp(
       code === 'auth/email-already-in-use' || msg.includes('auth/email-already-in-use');
 
     if (isAlreadyInUse) {
-      if (hasExplicitPassword) {
+      const candidates = [DEFAULT_INITIAL_PASSWORD];
+      const trimmedFallback = repairFallbackPassword?.trim() ?? '';
+      if (trimmedFallback.length >= 6 && trimmedFallback !== DEFAULT_INITIAL_PASSWORD) {
+        candidates.push(trimmedFallback);
+      }
+
+      for (const candidatePwd of candidates) {
         try {
           const signInCred = await signInWithEmailAndPassword(
             secAuth,
             normalizedEmail,
-            effectivePassword,
+            candidatePwd,
           );
           return {
             uid: signInCred.user.uid,
-            resetEmailSent: false,
             alreadyExistedInAuth: true,
           };
         } catch {
-          throw new Error(
-            `Auth account ${normalizedEmail} already exists without a Firestore profile, and the supplied CSV password did not match.`,
-          );
+          // Try next candidate password
         }
       }
+
       throw new Error(
-        `Auth account ${normalizedEmail} already exists without a Firestore profile. Include their password in CSV to repair the profile, or enable Firebase Admin SDK.`,
+        `Auth account ${normalizedEmail} already exists without a Firestore profile, and could not be signed into with the default password.`,
       );
     }
     throw err;
@@ -234,6 +221,46 @@ export async function testConnection(): Promise<void> {
       console.error('Please check your Firebase configuration.');
     }
   }
+}
+
+export function formatFirebaseAuthError(
+  error: unknown,
+  fallback = 'Authentication failed. Please try again.',
+): string {
+  const code = (error as { code?: string } | null)?.code ?? '';
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (
+    combined.includes('auth/invalid-credential') ||
+    combined.includes('auth/wrong-password') ||
+    combined.includes('auth/user-not-found')
+  ) {
+    return 'Incorrect email or password, or no matching campus account exists yet. Double-check your credentials or use "First-time setup or forgot password?" below.';
+  }
+  if (combined.includes('auth/invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (combined.includes('auth/user-disabled')) {
+    return 'This account has been disabled in Firebase Authentication. Contact the SSP Head (Admin).';
+  }
+  if (combined.includes('auth/too-many-requests')) {
+    return 'Too many failed sign-in attempts. Please wait a few minutes before trying again.';
+  }
+  if (combined.includes('auth/email-already-in-use')) {
+    return 'An account with this email already exists in Firebase Authentication. Try signing in instead.';
+  }
+  if (combined.includes('auth/weak-password')) {
+    return 'Password is too weak. Choose a stronger password with at least 8 characters.';
+  }
+  if (combined.includes('auth/operation-not-allowed')) {
+    return 'Email/Password sign-in is disabled in Firebase Console. Enable Email/Password under Authentication -> Sign-in method.';
+  }
+  if (combined.includes('auth/network-request-failed')) {
+    return 'Network error while contacting Firebase Authentication. Check your connection and retry.';
+  }
+
+  return msg || fallback;
 }
 
 if (typeof window !== 'undefined') {

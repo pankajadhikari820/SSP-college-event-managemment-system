@@ -322,6 +322,7 @@ export interface UserProfile {
   semester?: number | null;
   phone?: string | null;
   disabled: boolean;
+  mustChangePassword?: boolean;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -441,4 +442,38 @@ export interface MeResponse {
   profile: UserProfile;
   workspaces: ClubWorkspaceSummary[];
   unreadNotifications: number;
+}
+
+export interface DeletedUserRecord {
+  uid: string;
+  email: string;
+  name: string;
+  role: 'student' | 'teacher';
+  studentId?: string | null;
+  deletedAt: string;
+  deletedBy: string;
+}
+
+export interface DeleteUserStepFailure {
+  step: string;
+  label: string;
+  reason: string;
+}
+
+export interface DeleteUserResult {
+  deleted: boolean;
+  uid: string;
+  email: string;
+  name: string;
+  completedSteps: string[];
+  failedSteps: DeleteUserStepFailure[];
+  counts: {
+    memberships: number;
+    positionAssignments: number;
+    facultyAssignments: number;
+    registrations: number;
+    waitlistPromoted: number;
+    notifications: number;
+  };
+  consoleGuidance: string;
 }

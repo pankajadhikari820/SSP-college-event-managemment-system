@@ -1,5 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <path d="M32 4L8 13.5V31C8 46.8 18.4 56.6 32 60C45.6 56.6 56 46.8 56 31V13.5L32 4Z" fill="#312E81" stroke="#D4A017" stroke-width="2.5"/>
+  <defs>
+    <linearGradient id="sspFavGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312E81" />
+      <stop offset="55%" stop-color="#4338CA" />
+      <stop offset="100%" stop-color="#5B21B6" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4L8 13.5V31C8 46.8 18.4 56.6 32 60C45.6 56.6 56 46.8 56 31V13.5L32 4Z" fill="url(#sspFavGrad)" stroke="#D4A017" stroke-width="2.2"/>
   <path d="M32 14L17 20.5L32 27L47 20.5L32 14Z" fill="#FFFFFF"/>
   <path d="M23 24.5V30.5C23 32.8 27 34.5 32 34.5C37 34.5 41 32.8 41 30.5V24.5L32 28.5L23 24.5Z" fill="#E0E7FF"/>
   <path d="M45 21.5V29.5" stroke="#D4A017" stroke-width="2" stroke-linecap="round"/>

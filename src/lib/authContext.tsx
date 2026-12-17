@@ -1,13 +1,17 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  updatePassword,
   type User,
 } from 'firebase/auth';
-import { auth } from './firebase';
-import { apiFetch } from './api';
+import { auth, DEFAULT_INITIAL_PASSWORD } from './firebase';
+import { ApiError, apiFetch } from './api';
+import { isBootstrapInProgress } from '../services/clientRouter';
 import type { ClubWorkspaceSummary, MeResponse } from '../shared/types';
 
 interface AuthContextValue {
@@ -20,6 +24,7 @@ interface AuthContextValue {
   refreshMe: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<boolean>;
   sendReset: (email: string) => Promise<void>;
+  changeFirstLoginPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -31,16 +36,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meError, setMeError] = useState<string | null>(null);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const preservedDeletedErrorRef = useRef<string | null>(null);
 
   const loadMe = useCallback(async (user: User | null): Promise<boolean> => {
     if (!user) {
       setMe(null);
-      setMeError(null);
+      setMeError(preservedDeletedErrorRef.current);
       setActiveWorkspaceId(null);
       return false;
     }
     try {
       const data = await apiFetch<MeResponse>('/api/me');
+      preservedDeletedErrorRef.current = null;
       setMe(data);
       setMeError(null);
       setActiveWorkspaceId((prev) => {
@@ -49,6 +56,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       return true;
     } catch (err) {
+      const code =
+        err instanceof ApiError
+          ? err.code
+          : (err as { code?: string } | null)?.code;
+      if ((code === 'PROFILE_MISSING' || code === 'ACCOUNT_DELETED') && !isBootstrapInProgress()) {
+        const deletedMessage = 'This account has been deleted';
+        preservedDeletedErrorRef.current = deletedMessage;
+        setMe(null);
+        setFirebaseUser(null);
+        setActiveWorkspaceId(null);
+        setMeError(deletedMessage);
+        await firebaseSignOut(auth).catch(() => undefined);
+        return false;
+      }
       setMe(null);
       setMeError(err instanceof Error ? err.message : 'Unable to load SSP profile');
       return false;
@@ -69,6 +90,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadMe]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<boolean> => {
+    preservedDeletedErrorRef.current = null;
+    setMeError(null);
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     return loadMe(cred.user);
   }, [loadMe]);
@@ -77,7 +100,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
+  const changeFirstLoginPassword = useCallback(
+    async (newPassword: string, currentPassword?: string) => {
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('Your session expired. Please sign in again.');
+      }
+      const trimmed = newPassword.trim();
+      if (trimmed.length < 8) {
+        throw new Error('New password must be at least 8 characters long.');
+      }
+      if (trimmed === DEFAULT_INITIAL_PASSWORD) {
+        throw new Error(`New password cannot be "${DEFAULT_INITIAL_PASSWORD}".`);
+      }
+
+      try {
+        await updatePassword(user, trimmed);
+      } catch (err) {
+        const code = (err as { code?: string } | null)?.code ?? '';
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          code === 'auth/requires-recent-login' ||
+          msg.includes('auth/requires-recent-login')
+        ) {
+          if (user.email && currentPassword) {
+            const cred = EmailAuthProvider.credential(user.email, currentPassword);
+            await reauthenticateWithCredential(user, cred);
+            await updatePassword(user, trimmed);
+          } else {
+            const reauthErr = new Error(
+              'Please enter your current password to verify your identity before updating your password.',
+            ) as Error & { code?: string };
+            reauthErr.code = 'REAUTH_REQUIRED';
+            throw reauthErr;
+          }
+        } else {
+          throw err;
+        }
+      }
+
+      await apiFetch('/api/auth/complete-password-change', { method: 'POST' });
+      await loadMe(user);
+    },
+    [loadMe],
+  );
+
   const signOut = useCallback(async () => {
+    preservedDeletedErrorRef.current = null;
     await firebaseSignOut(auth);
     setMe(null);
     setMeError(null);
@@ -99,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshMe,
         signIn,
         sendReset,
+        changeFirstLoginPassword,
         signOut,
       }}
     >

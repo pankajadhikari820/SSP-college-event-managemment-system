@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Search, ShieldAlert } from 'lucide-react';
 import { PortalLayout } from './PortalLayout';
 import {
   EmptyState,
@@ -43,7 +43,7 @@ export function AuditLogsPage() {
       <Panel className="p-4">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="lg:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => {
@@ -51,7 +51,7 @@ export function AuditLogsPage() {
                 setPage(1);
               }}
               placeholder="Search action, actor UID, or target ID..."
-              className="pl-9"
+              className="pl-10"
             />
           </div>
           <div className="lg:col-span-4">
@@ -81,18 +81,18 @@ export function AuditLogsPage() {
         <ErrorBanner message={logsQuery.error.message} onRetry={() => void logsQuery.refetch()} />
       ) : logsQuery.data && logsQuery.data.logs.length > 0 ? (
         <Panel className="overflow-hidden">
-          <div className="md:hidden divide-y divide-slate-100">
+          <div className="md:hidden divide-y divide-[#F1EFF6]">
             {logsQuery.data.logs.map((log) => (
               <div key={log.id} className="p-4 space-y-1.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-[#312E81] break-all">{log.action}</span>
-                  <span className="text-[#64748B] tabular-nums">{formatISTDateTime(log.createdAt)}</span>
+                  <span className="font-mono font-semibold text-[#241F5D] break-all">{log.action}</span>
+                  <span className="text-[#71717A] tabular-nums">{formatISTDateTime(log.createdAt)}</span>
                 </div>
-                <p className="font-mono text-[#0F172A] break-all">
+                <p className="font-mono text-[#18181B] break-all">
                   {log.targetType}:{log.targetId}
                 </p>
-                <p className="font-mono text-[#64748B] break-all">Actor: {log.actorUid}</p>
-                <p className="font-mono text-xs text-[#64748B] break-all">
+                <p className="font-mono text-[#71717A] break-all">Actor: {log.actorUid}</p>
+                <p className="font-mono text-xs text-[#71717A] break-all">
                   {JSON.stringify(log.details ?? {})}
                 </p>
               </div>
@@ -101,29 +101,29 @@ export function AuditLogsPage() {
 
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#F8FAFC] border-b border-slate-200 text-[#64748B]">
+              <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] text-[#71717A]">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Timestamp (IST)</th>
-                  <th className="py-3 px-4 font-semibold">Action</th>
-                  <th className="py-3 px-4 font-semibold">Actor UID</th>
-                  <th className="py-3 px-4 font-semibold">Target</th>
-                  <th className="py-3 px-4 font-semibold">Details</th>
+                  <th className="py-3.5 px-4 font-semibold">Timestamp (IST)</th>
+                  <th className="py-3.5 px-4 font-semibold">Action</th>
+                  <th className="py-3.5 px-4 font-semibold">Actor UID</th>
+                  <th className="py-3.5 px-4 font-semibold">Target</th>
+                  <th className="py-3.5 px-4 font-semibold">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#F1EFF6]">
                 {logsQuery.data.logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#F8FAFC]/70">
-                    <td className="py-3 px-4 whitespace-nowrap tabular-nums text-[#64748B]">
+                  <tr key={log.id} className="hover:bg-[#FAF8FC] transition-colors">
+                    <td className="py-3 px-4 whitespace-nowrap tabular-nums text-[#71717A]">
                       {formatISTDateTime(log.createdAt)}
                     </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-[#312E81]">
+                    <td className="py-3 px-4 font-mono font-semibold text-[#241F5D]">
                       {log.action}
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#64748B]">{log.actorUid}</td>
-                    <td className="py-3 px-4 font-mono text-[#0F172A]">
+                    <td className="py-3 px-4 font-mono text-[#71717A]">{log.actorUid}</td>
+                    <td className="py-3 px-4 font-mono text-[#18181B]">
                       {log.targetType}:{log.targetId}
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#64748B] max-w-xs truncate">
+                    <td className="py-3 px-4 font-mono text-[#71717A] max-w-xs truncate">
                       {JSON.stringify(log.details ?? {})}
                     </td>
                   </tr>
@@ -142,6 +142,7 @@ export function AuditLogsPage() {
         </Panel>
       ) : (
         <EmptyState
+          icon={<ShieldAlert className="w-5 h-5" />}
           title="No audit logs found"
           description="Privileged server operations are logged here automatically."
         />

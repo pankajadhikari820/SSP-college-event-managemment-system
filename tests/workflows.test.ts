@@ -11,7 +11,10 @@ const {
   mockFirebaseFirestore,
 } = vi.hoisted(() => {
   const store = new Map<string, Map<string, Record<string, unknown>>>();
-  const authRegistry = new Map<string, { uid: string; email: string; displayName?: string }>();
+  const authRegistry = new Map<
+    string,
+    { uid: string; email: string; displayName?: string; password?: string }
+  >();
   const appState: {
     primaryUser: { uid: string; email: string } | null;
     secondaryUser: { uid: string; email: string } | null;
@@ -160,6 +163,11 @@ const {
 
   const mockFirebaseAuth = {
     inMemoryPersistence: { type: 'NONE' },
+    EmailAuthProvider: {
+      credential(email: string, password: string) {
+        return { email: email.trim().toLowerCase(), password };
+      },
+    },
     getAuth(app?: { name: string }) {
       return app?.name === 'ssp-provisioner' ? secondaryAuthObj : primaryAuthObj;
     },
@@ -169,6 +177,7 @@ const {
     async createUserWithEmailAndPassword(
       authObj: { appName: string },
       email: string,
+      password?: string,
     ) {
       const norm = email.trim().toLowerCase();
       if (authRegistry.has(norm)) {
@@ -177,31 +186,61 @@ const {
         throw err;
       }
       const uid = `u_${++appState.autoIdSeq}`;
-      const user = { uid, email: norm };
+      const user = { uid, email: norm, password };
       authRegistry.set(norm, user);
       if (authObj.appName === 'ssp-provisioner') {
-        appState.secondaryUser = user;
+        appState.secondaryUser = { uid, email: norm };
       } else {
-        appState.primaryUser = user;
+        appState.primaryUser = { uid, email: norm };
       }
-      return { user };
+      return { user: { uid, email: norm } };
     },
-    async signInWithEmailAndPassword(authObj: { appName: string }, email: string) {
+    async signInWithEmailAndPassword(
+      authObj: { appName: string },
+      email: string,
+      password?: string,
+    ) {
       const norm = email.trim().toLowerCase();
       const found = authRegistry.get(norm);
-      if (!found) throw new Error('auth/user-not-found');
-      if (authObj.appName === 'ssp-provisioner') {
-        appState.secondaryUser = found;
-      } else {
-        appState.primaryUser = found;
+      if (!found) {
+        const err = new Error('auth/user-not-found') as Error & { code: string };
+        err.code = 'auth/user-not-found';
+        throw err;
       }
-      return { user: found };
+      if (found.password !== undefined && found.password !== password) {
+        const err = new Error('auth/invalid-credential') as Error & { code: string };
+        err.code = 'auth/invalid-credential';
+        throw err;
+      }
+      if (authObj.appName === 'ssp-provisioner') {
+        appState.secondaryUser = { uid: found.uid, email: found.email };
+      } else {
+        appState.primaryUser = { uid: found.uid, email: found.email };
+      }
+      return { user: { uid: found.uid, email: found.email } };
     },
     async updateProfile(user: { uid: string; email: string }, profile: { displayName?: string }) {
       const rec = authRegistry.get(user.email);
       if (rec && profile.displayName) {
         rec.displayName = profile.displayName;
       }
+    },
+    async updatePassword(user: { uid: string; email: string }, newPassword: string) {
+      const rec = authRegistry.get(user.email.trim().toLowerCase());
+      if (!rec) throw new Error('auth/user-not-found');
+      rec.password = newPassword;
+    },
+    async reauthenticateWithCredential(
+      user: { uid: string; email: string },
+      cred: { email: string; password: string },
+    ) {
+      const rec = authRegistry.get(user.email.trim().toLowerCase());
+      if (!rec || (rec.password !== undefined && rec.password !== cred.password)) {
+        const err = new Error('auth/invalid-credential') as Error & { code: string };
+        err.code = 'auth/invalid-credential';
+        throw err;
+      }
+      return { user };
     },
     async sendPasswordResetEmail(_authObj: unknown, email: string) {
       appState.resetEmailsSent.push(email.trim().toLowerCase());
@@ -412,7 +451,7 @@ function seedAccount(
   disabled = false,
 ) {
   const email = `${uid}@ssp.edu.in`;
-  authRegistry.set(email, { uid, email, displayName: name });
+  authRegistry.set(email, { uid, email, displayName: name, password: 'ExistingUser@123' });
   const now = new Date().toISOString();
   ensureCol('users').set(uid, {
     uid,
@@ -474,7 +513,7 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    // Admin creates a new student via secondary app and stays logged in
+    // Admin creates a new student and teacher via secondary app with "admin123" and stays logged in
     const createRes = await callClientApi('POST', '/api/users', 'admin_1', {
       name: 'Neha Verma',
       email: 'neha.verma@ssp.edu.in',
@@ -484,22 +523,97 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       semester: 3,
     });
     expect(createRes.status).toBe(201);
+    const nehaUser = createRes.data.user as { uid: string; mustChangePassword?: boolean };
+    expect(nehaUser.mustChangePassword).toBe(true);
+    expect(authRegistry.get('neha.verma@ssp.edu.in')?.password).toBe('admin123');
     expect(appState.primaryUser?.uid).toBe('admin_1');
     expect(appState.secondaryUser).toBeNull();
-    expect(appState.resetEmailsSent).toContain('neha.verma@ssp.edu.in');
+    expect(appState.resetEmailsSent).toEqual([]);
 
-    // CSV bulk import uses HashSet dedup and preserves Admin session
+    const createTeacherRes = await callClientApi('POST', '/api/users', 'admin_1', {
+      name: 'Prof. Arjun Nair',
+      email: 'arjun.nair@ssp.edu.in',
+      role: 'teacher',
+      department: 'CSE',
+    });
+    expect(createTeacherRes.status).toBe(201);
+    expect((createTeacherRes.data.user as { mustChangePassword?: boolean }).mustChangePassword).toBe(true);
+    expect(authRegistry.get('arjun.nair@ssp.edu.in')?.password).toBe('admin123');
+
+    // Admin password-reset endpoint is removed in Starter-Tier Client-SDK mode
+    const removedResetRes = await callClientApi(
+      'POST',
+      `/api/users/${nehaUser.uid}/reset-password`,
+      'admin_1',
+    );
+    expect(removedResetRes.status).toBe(404);
+
+    // CSV bulk import (even without password column) uses HashSet dedup, sets admin123 + mustChangePassword, and preserves Admin session
     const csvRes = await callClientApi('POST', '/api/users/import-csv', 'admin_1', {
       csvText: [
-        'email,name,studentId,department,semester',
-        'kiran@ssp.edu.in,Kiran Rao,SSP24060,CSE,4',
-        'kiran@ssp.edu.in,Kiran Dup,SSP24061,CSE,4',
+        'studentId,name,email,department,semester',
+        'SSP24060,Kiran Rao,kiran@ssp.edu.in,CSE,4',
+        'SSP24061,Kiran Dup,kiran@ssp.edu.in,CSE,4',
       ].join('\n'),
     });
     expect(csvRes.status).toBe(201);
     expect(csvRes.data.createdCount).toBe(1);
     expect(csvRes.data.duplicateCount).toBe(1);
+    expect(authRegistry.get('kiran@ssp.edu.in')?.password).toBe('admin123');
+    const kiranUid = authRegistry.get('kiran@ssp.edu.in')!.uid;
+    expect(ensureCol('users').get(kiranUid)?.mustChangePassword).toBe(true);
+    expect(appState.resetEmailsSent).toEqual([]);
     expect(appState.primaryUser?.uid).toBe('admin_1');
+
+    // First login as Neha with "admin123": portal APIs are blocked until password is changed
+    await mockFirebaseAuth.signInWithEmailAndPassword(
+      mockFirebaseAuth.getAuth(),
+      'neha.verma@ssp.edu.in',
+      'admin123',
+    );
+    appState.primaryUser = { uid: nehaUser.uid, email: 'neha.verma@ssp.edu.in' };
+    const mePending = await handleClientApiRequest<{
+      profile: { mustChangePassword?: boolean };
+      workspaces: unknown[];
+    }>('/api/me');
+    expect(mePending.profile.mustChangePassword).toBe(true);
+    expect(mePending.workspaces).toEqual([]);
+
+    await expect(handleClientApiRequest('/api/clubs')).rejects.toMatchObject({
+      status: 403,
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+
+    // Complete password change (Auth updatePassword + /api/auth/complete-password-change)
+    await mockFirebaseAuth.updatePassword(
+      { uid: nehaUser.uid, email: 'neha.verma@ssp.edu.in' },
+      'NehaSecure#2026',
+    );
+    const completeRes = await handleClientApiRequest<{ ok: boolean }>('/api/auth/complete-password-change', {
+      method: 'POST',
+    });
+    expect(completeRes.ok).toBe(true);
+    expect(ensureCol('users').get(nehaUser.uid)?.mustChangePassword).toBe(false);
+
+    // Portal APIs now work & re-login requires the new password
+    const clubsAfter = await handleClientApiRequest<{ clubs: unknown[] }>('/api/clubs');
+    expect(Array.isArray(clubsAfter.clubs)).toBe(true);
+    await expect(
+      mockFirebaseAuth.signInWithEmailAndPassword(
+        mockFirebaseAuth.getAuth(),
+        'neha.verma@ssp.edu.in',
+        'admin123',
+      ),
+    ).rejects.toMatchObject({ code: 'auth/invalid-credential' });
+    await mockFirebaseAuth.signInWithEmailAndPassword(
+      mockFirebaseAuth.getAuth(),
+      'neha.verma@ssp.edu.in',
+      'NehaSecure#2026',
+    );
+
+    // Existing users without mustChangePassword remain unaffected
+    const existingStudentClubs = await callClientApi('GET', '/api/clubs', 'student_1');
+    expect(existingStudentClubs.status).toBe(200);
   });
 
   it('rejects unauthorized requests, disabled accounts, and expired/tampered rotating QR tokens', async () => {
@@ -889,6 +1003,7 @@ describe('Client-SDK Governance, Security & Lifecycle Workflows', () => {
       uid: 'orphan_auth_uid_9',
       email: 'orphan.auth@ssp.edu.in',
       displayName: 'Orphan User',
+      password: 'Orphan@123',
     });
 
     const batchRows = preview.rows

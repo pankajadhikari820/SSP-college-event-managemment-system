@@ -136,7 +136,7 @@ export function AttendancePage() {
         const url = await QRCode.toDataURL(res.payload, {
           width: 260,
           margin: 1,
-          color: { dark: '#312E81', light: '#FFFFFF' },
+          color: { dark: '#241F5D', light: '#FFFFFF' },
         });
         if (!cancelled) setQrDataUrl(url);
       } catch {
@@ -286,24 +286,24 @@ export function AttendancePage() {
         <div className="grid lg:grid-cols-12 gap-6">
           <Panel className="lg:col-span-7 p-6 space-y-5">
             <div>
-              <h2 className="text-base font-bold text-[#312E81]">Check In to Active Session</h2>
-              <p className="text-xs text-[#64748B] mt-1">
+              <h2 className="text-base font-bold text-[#241F5D]">Check In to Active Session</h2>
+              <p className="text-xs text-[#71717A] mt-1">
                 Step 1: Verify your GPS location near the venue. Step 2: Scan the organizer&apos;s
                 30-second QR code.
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+            <div className="rounded-2xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs">
-                  <p className="font-semibold text-[#312E81]">Step 1: Venue Location Check</p>
+                  <p className="font-semibold text-[#241F5D]">Step 1: Venue Location Check</p>
                   {gpsCoords ? (
                     <p className="font-mono text-emerald-700 mt-0.5 tabular-nums">
                       Locked: {gpsCoords.lat.toFixed(5)}, {gpsCoords.lng.toFixed(5)} (±
                       {Math.round(gpsCoords.accuracyMeters)}m)
                     </p>
                   ) : (
-                    <p className="text-[#64748B] mt-0.5">GPS coordinates not acquired yet.</p>
+                    <p className="text-[#71717A] mt-0.5">GPS coordinates not acquired yet.</p>
                   )}
                 </div>
                 <Button size="sm" variant="outline" disabled={locating} onClick={requestLocation}>
@@ -312,9 +312,9 @@ export function AttendancePage() {
                 </Button>
               </div>
               {gpsError && (
-                <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0 flex-1">
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
                     <span>{gpsError}</span>
                   </div>
                   <Button size="sm" variant="outline" disabled={locating} onClick={requestLocation}>
@@ -331,18 +331,18 @@ export function AttendancePage() {
           </Panel>
 
           <Panel className="lg:col-span-5 p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#312E81]">My Attendance History</h2>
+            <h2 className="text-base font-bold text-[#241F5D]">My Attendance History</h2>
             {myAttendanceQuery.isLoading ? (
               <LoadingRows count={3} />
             ) : myAttendanceQuery.data && myAttendanceQuery.data.records.length > 0 ? (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[#F1EFF6]">
                 {myAttendanceQuery.data.records.map((rec) => (
                   <div key={rec.id} className="py-3 space-y-1">
                     <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-semibold text-[#0F172A]">{rec.targetTitle}</span>
+                      <span className="font-semibold text-[#18181B]">{rec.targetTitle}</span>
                       <StatusText status="approved" />
                     </div>
-                    <p className="text-xs text-[#64748B] tabular-nums">
+                    <p className="text-xs text-[#71717A] tabular-nums">
                       {rec.type} · {formatISTDateTime(rec.checkedInAt)}
                       {rec.distanceMeters !== null && rec.distanceMeters !== undefined
                         ? ` · ${rec.distanceMeters}m from venue`
@@ -363,7 +363,7 @@ export function AttendancePage() {
 
       {/* Attendance Sessions & Organizer Console */}
       <div className="space-y-4">
-        <h2 className="text-base font-semibold text-[#312E81]">
+        <h2 className="text-base font-bold text-[#241F5D]">
           {canManage ? 'Attendance Sessions & Live QR Console' : 'Recent Attendance Windows'}
         </h2>
         {sessionsQuery.isLoading ? (
@@ -374,15 +374,15 @@ export function AttendancePage() {
             onRetry={() => void sessionsQuery.refetch()}
           />
         ) : sessionsQuery.data && sessionsQuery.data.sessions.length > 0 ? (
-          <Panel className="divide-y divide-slate-100">
+          <Panel className="divide-y divide-[#F1EFF6] overflow-hidden">
             {sessionsQuery.data.sessions.map((s) => (
-              <div key={s.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
+              <div key={s.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#FAF8FC] transition-colors">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#0F172A]">{s.targetTitle}</span>
+                    <span className="text-sm font-semibold text-[#18181B]">{s.targetTitle}</span>
                     <StatusText status={s.active ? 'active' : 'completed'} />
                   </div>
-                  <p className="text-xs text-[#64748B] tabular-nums">
+                  <p className="text-xs text-[#71717A] tabular-nums">
                     {s.type} · {s.venue.name} ({s.venue.radiusMeters}m geofence) · Opened{' '}
                     {formatISTDateTime(s.openedAt)}
                   </p>
@@ -431,16 +431,16 @@ export function AttendancePage() {
         {selectedSession && (
           <div className="space-y-6">
             {selectedSession.active && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 sm:p-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center rounded-2xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 sm:p-5">
                 <div className="lg:col-span-5 flex flex-col items-center">
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
                       alt="30-second rotating attendance QR"
-                      className="w-52 max-w-full aspect-square rounded-xl border border-slate-200 bg-white p-2 shadow-xs"
+                      className="w-52 max-w-full aspect-square rounded-2xl border border-[#E7E5EC] bg-white p-2.5 shadow-sm"
                     />
                   ) : (
-                    <div className="w-52 max-w-full aspect-square rounded-xl border border-slate-200 bg-white flex flex-col items-center justify-center text-xs font-medium text-[#64748B] gap-2">
+                    <div className="w-52 max-w-full aspect-square rounded-2xl border border-[#E7E5EC] bg-white flex flex-col items-center justify-center text-xs font-medium text-[#71717A] gap-2">
                       <QrCode className="w-6 h-6 text-[#4F46E5]" />
                       <span>Generating 30s QR...</span>
                     </div>
@@ -448,12 +448,12 @@ export function AttendancePage() {
                 </div>
                 <div className="lg:col-span-7 space-y-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#312E81]">Live Rotating QR Token</span>
-                    <span className="text-xs font-mono font-semibold text-[#B88912] tabular-nums">
+                    <span className="text-sm font-bold text-[#241F5D]">Live Rotating QR Token</span>
+                    <span className="text-xs font-mono font-semibold text-[#B45309] tabular-nums">
                       Rotates in {qrSecondsLeft}s
                     </span>
                   </div>
-                  <p className="text-xs text-[#64748B] leading-relaxed">
+                  <p className="text-xs text-[#52525B] leading-relaxed">
                     Derived with HMAC-SHA256 from the session seed for the active 30-second time
                     slot, with the active SHA-256 token hash validated by Firestore rules. Keep this
                     console open while check-ins run; expired screenshots are rejected.
@@ -494,7 +494,7 @@ export function AttendancePage() {
             {/* Attendance Records (MergeSort + CSV export) */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#312E81]">
+                <h3 className="text-sm font-bold text-[#241F5D]">
                   Verified Attendance Records ({sortedRecords.length})
                 </h3>
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -544,12 +544,12 @@ export function AttendancePage() {
                 <>
                   <div className="md:hidden space-y-2.5">
                     {sortedRecords.map((r) => (
-                      <div key={r.id} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 text-xs">
+                      <div key={r.id} className="rounded-2xl border border-[#E7E5EC] bg-white p-3.5 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#0F172A]">{r.student?.name ?? r.uid}</span>
+                          <span className="font-semibold text-[#18181B]">{r.student?.name ?? r.uid}</span>
                           <span className="font-mono text-[#4F46E5]">{r.student?.studentId || '—'}</span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[#64748B]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[#71717A]">
                           <span className="capitalize">
                             {r.method.replace('_', ' ')}
                             {r.manualReason ? ` (${r.manualReason})` : ''}
@@ -560,41 +560,41 @@ export function AttendancePage() {
                               : '—'}
                           </span>
                         </div>
-                        <p className="text-xs text-[#64748B] tabular-nums">
+                        <p className="text-xs text-[#71717A] tabular-nums">
                           {formatISTDateTime(r.checkedInAt)}
                         </p>
                       </div>
                     ))}
                   </div>
 
-                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                  <div className="hidden md:block overflow-x-auto border border-[#E7E5EC] rounded-2xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#F8FAFC] border-b border-slate-200 text-[#64748B]">
+                      <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] text-[#71717A]">
                         <tr>
-                          <th className="py-2.5 px-3 font-semibold">Student</th>
-                          <th className="py-2.5 px-3 font-semibold">Student ID</th>
-                          <th className="py-2.5 px-3 font-semibold">Method</th>
-                          <th className="py-2.5 px-3 font-semibold">Distance</th>
-                          <th className="py-2.5 px-3 font-semibold">Timestamp (IST)</th>
+                          <th className="py-3 px-3.5 font-semibold">Student</th>
+                          <th className="py-3 px-3.5 font-semibold">Student ID</th>
+                          <th className="py-3 px-3.5 font-semibold">Method</th>
+                          <th className="py-3 px-3.5 font-semibold">Distance</th>
+                          <th className="py-3 px-3.5 font-semibold">Timestamp (IST)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-[#F1EFF6] bg-white">
                         {sortedRecords.map((r) => (
-                          <tr key={r.id}>
-                            <td className="py-2.5 px-3 font-medium text-[#0F172A]">
+                          <tr key={r.id} className="hover:bg-[#FAF8FC] transition-colors">
+                            <td className="py-3 px-3.5 font-medium text-[#18181B]">
                               {r.student?.name ?? r.uid}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-[#0F172A]">{r.student?.studentId || '—'}</td>
-                            <td className="py-2.5 px-3 capitalize text-[#64748B]">
+                            <td className="py-3 px-3.5 font-mono text-[#18181B]">{r.student?.studentId || '—'}</td>
+                            <td className="py-3 px-3.5 capitalize text-[#52525B]">
                               {r.method.replace('_', ' ')}
                               {r.manualReason ? ` (${r.manualReason})` : ''}
                             </td>
-                            <td className="py-2.5 px-3 tabular-nums text-[#0F172A]">
+                            <td className="py-3 px-3.5 tabular-nums text-[#18181B]">
                               {r.distanceMeters !== null && r.distanceMeters !== undefined
                                 ? `${r.distanceMeters}m`
                                 : '—'}
                             </td>
-                            <td className="py-2.5 px-3 tabular-nums text-[#64748B]">
+                            <td className="py-3 px-3.5 tabular-nums text-[#71717A]">
                               {formatISTDateTime(r.checkedInAt)}
                             </td>
                           </tr>
@@ -612,8 +612,8 @@ export function AttendancePage() {
             </div>
 
             {/* Audited Manual Correction Form */}
-            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
-              <h4 className="text-xs font-bold text-[#312E81]">
+            <div className="rounded-2xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
+              <h4 className="text-xs font-bold text-[#241F5D]">
                 Manual Attendance Correction (Audited)
               </h4>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

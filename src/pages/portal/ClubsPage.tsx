@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { Archive, ArrowRight, KeyRound, Plus, Search } from 'lucide-react';
+import { Archive, ArrowRight, Building2, KeyRound, Plus, Search, Users } from 'lucide-react';
 import { PortalLayout } from './PortalLayout';
 import {
   Button,
@@ -20,6 +20,7 @@ import {
   SelectInput,
   Textarea,
 } from '../../components/ui/primitives';
+import { MediaImage } from '../../components/MediaImage';
 import { apiFetch } from '../../lib/api';
 import { compressImageToWebp } from '../../lib/imageCompression';
 import { useAuth } from '../../lib/authContext';
@@ -193,15 +194,15 @@ export function ClubsPage() {
       title="Clubs & Memberships"
       subtitle={
         role === 'admin'
-          ? 'Create, edit, archive clubs and manage coordinators.'
+          ? 'Create, curate, and govern student clubs and faculty coordinators.'
           : role === 'teacher'
             ? 'Clubs assigned to you as Faculty Coordinator.'
-            : 'Browse campus clubs or apply using an official join code.'
+            : 'Browse campus societies or apply using an official invite code.'
       }
       actions={
         role === 'admin' ? (
           <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             Create Club
           </Button>
         ) : undefined
@@ -209,13 +210,15 @@ export function ClubsPage() {
     >
       {/* Student Join Code Box */}
       {role === 'student' && (
-        <Panel className="p-5 space-y-4">
-          <div className="flex items-start gap-3">
-            <KeyRound className="w-5 h-5 text-[#4F46E5] shrink-0 mt-0.5" />
+        <Panel className="p-5 sm:p-6 bg-gradient-to-br from-white via-white to-[#FAF8FF] space-y-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#DCE2FF] flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5 text-[#4F46E5]" />
+            </div>
             <div>
-              <h2 className="text-base font-semibold text-[#312E81]">Join a Club via Invite Code</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Enter the code (<span className="font-mono text-[#0F172A]">SSP-XXX-XXXXXX</span>) shared by a club officer or coordinator. Entering a code sends a membership request for review.
+              <h2 className="text-base font-bold text-[#241F5D]">Join a Club via Invite Code</h2>
+              <p className="text-xs text-[#71717A] mt-0.5 leading-relaxed">
+                Enter the code (<span className="font-mono font-medium text-[#18181B]">SSP-XXX-XXXXXX</span>) shared by a club officer or coordinator. Submitting sends a membership request for review.
               </p>
             </div>
           </div>
@@ -231,6 +234,7 @@ export function ClubsPage() {
               onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
               placeholder="SSP-XXX-XXXXXX"
               className="font-mono uppercase"
+              aria-label="Club join code"
             />
             <Button type="submit" disabled={lookupCodeMutation.isPending || !joinCodeInput.trim()}>
               {lookupCodeMutation.isPending ? 'Checking...' : 'Preview Club'}
@@ -238,22 +242,22 @@ export function ClubsPage() {
           </form>
 
           {lookedUpClub && (
-            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+            <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-[#312E81]">{lookedUpClub.club.name}</h3>
-                  <p className="text-xs text-[#64748B]">
+                  <h3 className="text-sm font-bold text-[#241F5D]">{lookedUpClub.club.name}</h3>
+                  <p className="text-xs text-[#71717A] tabular-nums mt-0.5">
                     {lookedUpClub.club.category} · {lookedUpClub.club.memberCount}/{lookedUpClub.club.capacity} members
                   </p>
                 </div>
                 {lookedUpClub.existingMembership && (
-                  <span className="text-xs font-medium text-[#B88912] capitalize">
+                  <span className="inline-flex items-center rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-medium text-amber-800 capitalize">
                     Current status: {lookedUpClub.existingMembership.status.replace('_', ' ')}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-700">{lookedUpClub.club.description}</p>
-              <div className="space-y-2">
+              <p className="text-xs text-[#52525B] leading-relaxed">{lookedUpClub.club.description}</p>
+              <div className="space-y-2.5">
                 <Textarea
                   rows={2}
                   value={joinNoteInput}
@@ -280,10 +284,10 @@ export function ClubsPage() {
       )}
 
       {/* Search & Filters */}
-      <Panel className="p-4">
+      <Panel className="p-4 sm:p-5">
         <div className="grid sm:grid-cols-12 gap-3">
           <div className="sm:col-span-6 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => {
@@ -291,7 +295,7 @@ export function ClubsPage() {
                 setPage(1);
               }}
               placeholder="Search clubs..."
-              className="pl-9"
+              className="pl-10"
               aria-label="Search clubs"
             />
           </div>
@@ -302,6 +306,7 @@ export function ClubsPage() {
                 setCategory(e.target.value);
                 setPage(1);
               }}
+              aria-label="Filter by category"
             >
               <option value="all">All Categories</option>
               {CLUB_CATEGORIES.map((c) => (
@@ -313,9 +318,10 @@ export function ClubsPage() {
           </div>
           {role === 'admin' && (
             <div className="sm:col-span-3 flex items-center">
-              <label className="min-h-[44px] inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <label className="min-h-[44px] inline-flex items-center gap-2.5 text-sm text-[#27272A] cursor-pointer">
                 <input
                   type="checkbox"
+                  className="w-4 h-4 rounded border-[#E2DFEB] text-[#4F46E5]"
                   checked={includeArchived}
                   onChange={(e) => {
                     setIncludeArchived(e.target.checked);
@@ -337,25 +343,59 @@ export function ClubsPage() {
         <>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {clubsQuery.data.clubs.map((club) => (
-              <Panel key={club.id} className="p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
-                  <div className="text-xs text-slate-500 flex items-center justify-between gap-2">
-                    <span>{club.category}</span>
-                    <span className="tabular-nums">
-                      {club.memberCount}/{club.capacity} members
-                    </span>
+              <Panel
+                key={club.id}
+                className="overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CFC9E2] hover:shadow-[0_12px_32px_rgba(49,46,129,0.08)]"
+              >
+                <div>
+                  {/* Cover Strip or Visual Header */}
+                  <div className="relative h-24 bg-gradient-to-br from-[#241F5D] via-[#4338CA] to-[#7C3AED] overflow-hidden">
+                    {club.coverMediaId && (
+                      <MediaImage
+                        mediaId={club.coverMediaId}
+                        alt={club.name}
+                        className="w-full h-full object-cover opacity-85"
+                      />
+                    )}
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-[#18181B]/65 via-transparent to-transparent"
+                      aria-hidden="true"
+                    />
+                    <div className="absolute bottom-2.5 left-4 right-4 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-white/95">
+                        {club.category}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#241F5D] tabular-nums">
+                        <Users className="w-3 h-3 text-[#4F46E5]" />
+                        {club.memberCount}/{club.capacity}
+                      </span>
+                    </div>
                   </div>
-                  <h2 className="text-base font-bold text-[#312E81]">
-                    {club.name}
-                    {club.archived && <span className="text-xs text-red-600 ml-2">(Archived)</span>}
-                  </h2>
-                  <p className="text-xs text-[#64748B] line-clamp-2">{club.description}</p>
-                  <p className="text-xs text-[#64748B]">
-                    Coordinator: {club.facultyCoordinatorName || 'Unassigned'}
-                  </p>
+
+                  <div className="p-5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-base font-bold text-[#241F5D] leading-snug">
+                        {club.name}
+                      </h2>
+                      {club.archived && (
+                        <span className="inline-flex items-center rounded-lg bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-medium text-rose-700 shrink-0">
+                          Archived
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#52525B] line-clamp-2 leading-relaxed">
+                      {club.description}
+                    </p>
+                    <p className="text-xs text-[#71717A] pt-1">
+                      Coordinator:{' '}
+                      <span className="font-medium text-[#18181B]">
+                        {club.facultyCoordinatorName || 'Unassigned'}
+                      </span>
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-[#FAF8F5]/70 border-t border-[#F1EFF6]">
                   <Link to={`/portal/clubs/${club.id}`}>
                     <Button size="sm" variant="outline">
                       Open Club
@@ -385,6 +425,7 @@ export function ClubsPage() {
         </>
       ) : (
         <EmptyState
+          icon={<Building2 className="w-5 h-5" />}
           title="No clubs available"
           description={
             role === 'admin'
@@ -403,7 +444,7 @@ export function ClubsPage() {
         maxWidth="max-w-2xl"
       >
         <form onSubmit={form.handleSubmit((v) => createClubMutation.mutate(v))} className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Club Name</FieldLabel>
               <Input {...form.register('name')} placeholder="SSP Coding & Systems Club" />
@@ -430,7 +471,7 @@ export function ClubsPage() {
             <Textarea {...form.register('rules')} rows={2} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Contact Email</FieldLabel>
               <Input {...form.register('contactEmail')} type="email" />
@@ -448,7 +489,7 @@ export function ClubsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel>Faculty Coordinator (Teacher)</FieldLabel>
               <SelectInput
@@ -481,7 +522,7 @@ export function ClubsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 pt-3 border-t border-[#F1EFF6]">
             <div>
               <FieldLabel>Club Logo (auto-compressed WebP &lt;150KB)</FieldLabel>
               <Input
@@ -508,7 +549,7 @@ export function ClubsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-[#F1EFF6]">
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>

@@ -11,7 +11,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, Building2, Calendar, CheckCircle2, Download, Printer, QrCode, Users } from 'lucide-react';
+import {
+  Award,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Download,
+  Printer,
+  ScanLine,
+  Users,
+} from 'lucide-react';
 import { PortalLayout } from './PortalLayout';
 import {
   Button,
@@ -133,25 +142,31 @@ export function AnalyticsPage() {
       ) : data ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-            <StatCard label="Active Clubs" value={data.totals.clubs} icon={<Building2 className="w-4 h-4" />} />
-            <StatCard label="Approved Members" value={data.totals.members} icon={<Users className="w-4 h-4" />} />
-            <StatCard label="Total Events" value={data.totals.events} icon={<Calendar className="w-4 h-4" />} />
-            <StatCard label="Confirmed Regs" value={data.totals.registrations} icon={<CheckCircle2 className="w-4 h-4" />} />
-            <StatCard label="Check-Ins" value={data.totals.attendanceCheckIns} icon={<QrCode className="w-4 h-4" />} />
-            <StatCard label="Certificates" value={data.totals.issuedCertificates} icon={<Award className="w-4 h-4" />} />
+            <StatCard label="Active Clubs" value={data.totals.clubs} icon={<Building2 className="w-4 h-4" />} tone="indigo" />
+            <StatCard label="Approved Members" value={data.totals.members} icon={<Users className="w-4 h-4" />} tone="violet" />
+            <StatCard label="Total Events" value={data.totals.events} icon={<CalendarDays className="w-4 h-4" />} tone="indigo" />
+            <StatCard label="Confirmed Regs" value={data.totals.registrations} icon={<CheckCircle2 className="w-4 h-4" />} tone="emerald" />
+            <StatCard label="Check-Ins" value={data.totals.attendanceCheckIns} icon={<ScanLine className="w-4 h-4" />} tone="violet" />
+            <StatCard label="Certificates" value={data.totals.issuedCertificates} icon={<Award className="w-4 h-4" />} tone="amber" />
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6">
-            <Panel className="p-5 space-y-4 min-w-0 overflow-hidden">
-              <h2 className="text-sm font-bold text-[#312E81]">Monthly Attendance Trend</h2>
+            <Panel className="p-5 sm:p-6 space-y-4 min-w-0 overflow-hidden">
+              <h2 className="text-sm font-bold text-[#241F5D]">Monthly Attendance Trend</h2>
               {data.attendanceTrend.length > 0 ? (
                 <div className="h-64 w-full min-w-0">
                   <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                     <LineChart data={data.attendanceTrend}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                      <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748B' }} />
-                      <Tooltip />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ECEAF4" />
+                      <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#71717A' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#71717A' }} />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: '12px',
+                          border: '1px solid #E7E5EC',
+                          boxShadow: '0 8px 24px rgba(24,24,27,0.08)',
+                        }}
+                      />
                       <Line
                         type="monotone"
                         dataKey="checkIns"
@@ -170,17 +185,23 @@ export function AnalyticsPage() {
               )}
             </Panel>
 
-            <Panel className="p-5 space-y-4 min-w-0 overflow-hidden">
-              <h2 className="text-sm font-bold text-[#312E81]">Participation by Semester</h2>
+            <Panel className="p-5 sm:p-6 space-y-4 min-w-0 overflow-hidden">
+              <h2 className="text-sm font-bold text-[#241F5D]">Participation by Semester</h2>
               {data.participationBySemester.length > 0 ? (
                 <div className="h-64 w-full min-w-0">
                   <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                     <BarChart data={data.participationBySemester}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                      <XAxis dataKey="semester" tick={{ fontSize: 12, fill: '#64748B' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748B' }} />
-                      <Tooltip />
-                      <Bar dataKey="count" fill="#312E81" radius={[6, 6, 0, 0]} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ECEAF4" />
+                      <XAxis dataKey="semester" tick={{ fontSize: 12, fill: '#71717A' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#71717A' }} />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: '12px',
+                          border: '1px solid #E7E5EC',
+                          boxShadow: '0 8px 24px rgba(24,24,27,0.08)',
+                        }}
+                      />
+                      <Bar dataKey="count" fill="#4F46E5" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -193,35 +214,35 @@ export function AnalyticsPage() {
             </Panel>
           </div>
 
-          <Panel className="p-5 space-y-4">
-            <h2 className="text-sm font-bold text-[#312E81]">Most Active Clubs</h2>
+          <Panel className="p-5 sm:p-6 space-y-4">
+            <h2 className="text-sm font-bold text-[#241F5D]">Most Active Clubs</h2>
             {data.mostActiveClubs.length > 0 ? (
               <>
                 <div className="md:hidden space-y-2.5">
                   {data.mostActiveClubs.map((c) => (
-                    <div key={c.id} className="rounded-xl border border-slate-200 p-3.5 text-xs flex items-center justify-between gap-3">
-                      <span className="font-semibold text-[#0F172A]">{c.name}</span>
-                      <span className="text-[#64748B] tabular-nums shrink-0">
+                    <div key={c.id} className="rounded-2xl border border-[#E7E5EC] p-3.5 text-xs flex items-center justify-between gap-3">
+                      <span className="font-semibold text-[#18181B]">{c.name}</span>
+                      <span className="text-[#71717A] tabular-nums shrink-0">
                         {c.members} members · {c.events} events
                       </span>
                     </div>
                   ))}
                 </div>
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden md:block overflow-x-auto border border-[#E7E5EC] rounded-2xl">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-[#F8FAFC] border-b border-slate-200 text-xs text-[#64748B]">
+                    <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] text-xs text-[#71717A]">
                       <tr>
-                        <th className="py-2.5 px-3 font-semibold">Club Name</th>
-                        <th className="py-2.5 px-3 font-semibold">Approved Members</th>
-                        <th className="py-2.5 px-3 font-semibold">Events</th>
+                        <th className="py-3 px-4 font-semibold">Club Name</th>
+                        <th className="py-3 px-4 font-semibold">Approved Members</th>
+                        <th className="py-3 px-4 font-semibold">Events</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#F1EFF6]">
                       {data.mostActiveClubs.map((c) => (
-                        <tr key={c.id}>
-                          <td className="py-2.5 px-3 font-medium text-[#312E81]">{c.name}</td>
-                          <td className="py-2.5 px-3 tabular-nums text-[#0F172A]">{c.members}</td>
-                          <td className="py-2.5 px-3 tabular-nums text-[#0F172A]">{c.events}</td>
+                        <tr key={c.id} className="hover:bg-[#FAF8FC] transition-colors">
+                          <td className="py-3 px-4 font-semibold text-[#241F5D]">{c.name}</td>
+                          <td className="py-3 px-4 tabular-nums text-[#18181B]">{c.members}</td>
+                          <td className="py-3 px-4 tabular-nums text-[#18181B]">{c.events}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -229,18 +250,18 @@ export function AnalyticsPage() {
                 </div>
               </>
             ) : (
-              <p className="text-xs text-[#64748B]">No active clubs recorded.</p>
+              <p className="text-xs text-[#71717A]">No active clubs recorded.</p>
             )}
           </Panel>
 
           {/* Admin-only Connected Club Groups (Graph DFS) */}
           {role === 'admin' && (
-            <Panel className="p-5 space-y-3">
+            <Panel className="p-5 sm:p-6 space-y-3">
               <div>
-                <h2 className="text-sm font-bold text-[#312E81]">
+                <h2 className="text-sm font-bold text-[#241F5D]">
                   Connected Club Networks (Graph DFS Components)
                 </h2>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#71717A]">
                   Club clusters sharing approved student participation, computed without exposing
                   individual student records.
                 </p>
@@ -248,18 +269,18 @@ export function AnalyticsPage() {
               {data.connectedGroups.length > 0 ? (
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {data.connectedGroups.map((group, idx) => (
-                    <div key={idx} className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
-                      <p className="text-xs font-semibold text-[#312E81] mb-1">
+                    <div key={idx} className="rounded-2xl border border-[#E7E5EC] bg-[#FAF8F5] p-4">
+                      <p className="text-xs font-semibold text-[#241F5D] mb-1">
                         Cluster #{idx + 1} ({group.length} club{group.length > 1 ? 's' : ''})
                       </p>
-                      <p className="text-xs text-[#64748B]">
+                      <p className="text-xs text-[#52525B] leading-relaxed">
                         {group.map((c) => c.name).join(' · ')}
                       </p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">No club graph components found yet.</p>
+                <p className="text-xs text-[#71717A]">No club graph components found yet.</p>
               )}
             </Panel>
           )}

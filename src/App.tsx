@@ -19,6 +19,7 @@ import { LoginPage } from './pages/public/LoginPage';
 
 // Portal Pages
 import { DashboardPage } from './pages/portal/DashboardPage';
+import { ForcePasswordChangePage } from './pages/portal/ForcePasswordChangePage';
 import { UsersPage } from './pages/portal/UsersPage';
 import { ClubsPage } from './pages/portal/ClubsPage';
 import { ClubDetailPage } from './pages/portal/ClubDetailPage';
@@ -53,8 +54,8 @@ function ProtectedRoute({
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
-        <div className="flex items-center gap-3 text-sm font-medium text-[#312E81]">
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
+        <div className="flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-white border border-[#E7E5EC] shadow-xs text-sm font-medium text-[#241F5D]">
           <SspLogo className="w-8 h-8" />
           <span>Verifying SSP session...</span>
         </div>
@@ -68,15 +69,15 @@ function ProtectedRoute({
 
   if (meError || !me) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
-        <Panel className="max-w-lg w-full p-6 space-y-4">
-          <h1 className="text-lg font-bold text-[#312E81]">Unable to Open Campus Portal</h1>
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
+        <Panel className="max-w-lg w-full p-6 sm:p-8 space-y-4">
+          <h1 className="text-lg font-bold text-[#241F5D]">Unable to Open Campus Portal</h1>
           <ErrorBanner
             message={meError ?? 'Your SSP profile could not be loaded.'}
             onRetry={() => void refreshMe()}
           />
           <div className="flex items-center justify-between pt-2">
-            <Link to="/" className="text-xs font-medium text-slate-600 hover:underline">
+            <Link to="/" className="text-xs font-medium text-[#52525B] hover:text-[#241F5D] hover:underline">
               Return to Public Site
             </Link>
             <Button size="sm" variant="outline" onClick={() => void signOut()}>
@@ -86,6 +87,10 @@ function ProtectedRoute({
         </Panel>
       </div>
     );
+  }
+
+  if (me.profile.mustChangePassword) {
+    return <ForcePasswordChangePage />;
   }
 
   if (requireAdmin && me.profile.role !== 'admin') {
@@ -107,11 +112,11 @@ function ProtectedRoute({
 
 function NotFoundPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
+    <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
       <Panel className="max-w-md w-full p-8 text-center space-y-4">
         <SspLogo className="w-12 h-12 mx-auto" />
-        <h1 className="text-xl font-bold text-[#312E81]">Page Not Found</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-xl font-bold text-[#241F5D]">Page Not Found</h1>
+        <p className="text-sm text-[#52525B]">
           The requested SSP Campus Portal route does not exist.
         </p>
         <div className="flex justify-center gap-3 pt-2">

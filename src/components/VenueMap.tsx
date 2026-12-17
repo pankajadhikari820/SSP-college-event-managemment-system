@@ -24,7 +24,7 @@ function roundCoord(n: number): number {
 function createVenueIcon(draggable: boolean): L.DivIcon {
   return L.divIcon({
     className: 'ssp-map-pin-wrapper',
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#312E81;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(15,23,42,0.35);display:flex;align-items:center;justify-content:center;cursor:${
+    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#312E81;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(24,24,27,0.35);display:flex;align-items:center;justify-content:center;cursor:${
       draggable ? 'grab' : 'default'
     };"><div style="width:8px;height:8px;border-radius:9999px;background:#D4A017;"></div></div>`,
     iconSize: [28, 28],
@@ -145,7 +145,6 @@ export function VenueMap({
       const shouldInitializePin = interactive && latRef.current === null && lngRef.current === null;
       requestCurrentLocation(shouldInitializePin);
     }
-    // Run only on mount for initial current-location open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -276,15 +275,15 @@ export function VenueMap({
   };
 
   return (
-    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
+    <div className="rounded-2xl overflow-hidden border border-[#E7E5EC] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)]">
       {/* Map Action Toolbar */}
-      <div className="px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs text-[#64748B] min-w-0">
+      <div className="px-3.5 py-2.5 bg-[#F8F7FC] border-b border-[#E7E5EC] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-[#52525B] min-w-0">
           <MapPin className="w-4 h-4 text-[#4F46E5] shrink-0" />
           {interactive ? (
             <span>Click anywhere or drag the pin to set the geofence center</span>
           ) : (
-            <span className="truncate">{venueLabel}</span>
+            <span className="truncate font-medium text-[#241F5D]">{venueLabel}</span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -298,11 +297,7 @@ export function VenueMap({
             {gpsStatus === 'locating' ? 'Locating...' : 'Use my current location'}
           </Button>
           {(interactive || !hasCenter) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setManualOpen((v) => !v)}
-            >
+            <Button size="sm" variant="ghost" onClick={() => setManualOpen((v) => !v)}>
               <Crosshair className="w-4 h-4 shrink-0" />
               {manualOpen ? 'Hide Manual' : 'Manual Coordinates'}
             </Button>
@@ -343,10 +338,10 @@ export function VenueMap({
 
       {/* Manual Coordinates Selection Panel */}
       {manualOpen && (
-        <div className="px-3.5 py-3 bg-slate-50 border-b border-slate-200 space-y-3">
+        <div className="px-3.5 py-3 bg-[#F8F7FC] border-b border-[#E7E5EC] space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
             <div className="lg:col-span-4">
-              <label className="block text-xs font-medium text-[#64748B] mb-1">
+              <label className="block text-xs font-medium text-[#52525B] mb-1">
                 Latitude (-90 to 90)
               </label>
               <Input
@@ -357,7 +352,7 @@ export function VenueMap({
               />
             </div>
             <div className="lg:col-span-4">
-              <label className="block text-xs font-medium text-[#64748B] mb-1">
+              <label className="block text-xs font-medium text-[#52525B] mb-1">
                 Longitude (-180 to 180)
               </label>
               <Input
@@ -373,7 +368,7 @@ export function VenueMap({
               </Button>
             </div>
           </div>
-          {manualError && <p className="text-xs text-red-600">{manualError}</p>}
+          {manualError && <p className="text-xs text-rose-600">{manualError}</p>}
         </div>
       )}
 
@@ -382,24 +377,24 @@ export function VenueMap({
         <div ref={containerRef} className={`w-full ${heightClass} z-0`} />
       ) : (
         <div
-          className={`w-full ${heightClass} bg-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 text-center gap-3`}
+          className={`w-full ${heightClass} bg-[#F5F3FA] flex flex-col items-center justify-center p-4 sm:p-6 text-center gap-3`}
         >
           <LocateFixed className="w-6 h-6 text-[#4F46E5]" />
           {gpsStatus === 'locating' ? (
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-[#0F172A]">
+              <p className="text-sm font-semibold text-[#18181B]">
                 Detecting your current location...
               </p>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#71717A]">
                 Using high-accuracy GPS. Grant permission in your browser prompt if asked.
               </p>
             </div>
           ) : (
             <div className="space-y-2 max-w-sm">
-              <p className="text-sm font-semibold text-[#0F172A]">
+              <p className="text-sm font-semibold text-[#18181B]">
                 Location not selected yet
               </p>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#71717A]">
                 Click &ldquo;Use my current location&rdquo; to center on your GPS position, or
                 choose &ldquo;Manual Coordinates&rdquo;.
               </p>
@@ -421,7 +416,7 @@ export function VenueMap({
       )}
 
       {/* Coordinates & Geofence Footer */}
-      <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] font-mono tabular-nums">
+      <div className="px-3.5 py-2 bg-[#F8F7FC] border-t border-[#E7E5EC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] font-mono tabular-nums">
         <span className="break-all sm:break-normal">
           {lat !== null && lng !== null
             ? `Pin: ${lat.toFixed(5)}, ${lng.toFixed(5)}`

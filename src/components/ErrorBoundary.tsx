@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button } from './ui/primitives';
+import { SspLogo } from './SspLogo';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -22,10 +23,11 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-4 shadow-xs">
-            <h1 className="text-lg font-semibold text-[#312E81]">Something went wrong</h1>
-            <p className="text-sm text-[#64748B] break-words">{this.state.message}</p>
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-6">
+          <div className="max-w-md w-full bg-white border border-[#E7E5EC] rounded-2xl p-8 text-center space-y-4 shadow-[0_8px_28px_rgba(49,46,129,0.06)]">
+            <SspLogo className="w-11 h-11 mx-auto" />
+            <h1 className="text-lg font-bold text-[#241F5D]">Something went wrong</h1>
+            <p className="text-sm text-[#52525B] break-words">{this.state.message}</p>
             <Button onClick={() => window.location.reload()}>Reload Portal</Button>
           </div>
         </div>

@@ -3,11 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
+  ArrowRight,
   Award,
+  Calendar,
   Camera,
   ChevronLeft,
   ChevronRight,
   Download,
+  MapPin,
   Plus,
   Search,
   Star,
@@ -31,6 +34,7 @@ import {
   StatusText,
   Textarea,
 } from '../../components/ui/primitives';
+import { EventCoverBanner, getEventCardSurfaceClass } from '../../components/EventCardVisual';
 import { VenueMap } from '../../components/VenueMap';
 import { apiFetch } from '../../lib/api';
 import { MediaImage } from '../../components/MediaImage';
@@ -263,7 +267,9 @@ export function EventsPage() {
   }, [galleryQuery.data?.photos, galleryIndex]);
 
   const updateQuestionsWithUndo = (next: CustomQuestion[]) => {
-    undoStackRef.current.push(customQuestions.map((q) => ({ ...q, options: q.options ? [...q.options] : undefined })));
+    undoStackRef.current.push(
+      customQuestions.map((q) => ({ ...q, options: q.options ? [...q.options] : undefined })),
+    );
     setUndoDepth(undoStackRef.current.size);
     setCustomQuestions(next);
   };
@@ -583,10 +589,10 @@ export function EventsPage() {
       }
     >
       {/* Filters */}
-      <Panel className="p-4">
+      <Panel className="p-4 sm:p-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="lg:col-span-5 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3.5 pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => {
@@ -594,10 +600,11 @@ export function EventsPage() {
                 setPage(1);
               }}
               placeholder="Search events or clubs..."
-              className="pl-9"
+              className="pl-10"
+              aria-label="Search events or clubs"
             />
             {trieSuggestions.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg divide-y divide-slate-100">
+              <div className="absolute z-20 left-0 right-0 mt-1.5 bg-white border border-[#E7E5EC] rounded-xl shadow-[0_12px_32px_rgba(24,24,27,0.12)] divide-y divide-[#F1EFF6] overflow-hidden">
                 {trieSuggestions.map((ev) => (
                   <button
                     key={ev.id}
@@ -606,9 +613,9 @@ export function EventsPage() {
                       setSelectedEvent(ev);
                       setSearch(ev.title);
                     }}
-                    className="w-full min-h-[44px] text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] text-left px-3.5 py-2.5 text-sm hover:bg-[#FAF8FC] flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
-                    <span className="font-medium text-slate-900 truncate">{ev.title}</span>
+                    <span className="font-medium text-[#18181B] truncate">{ev.title}</span>
                     <StatusText status={ev.status} />
                   </button>
                 ))}
@@ -622,6 +629,7 @@ export function EventsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
+              aria-label="Filter events by status"
             >
               <option value="all">All Statuses</option>
               <option value="draft">Draft</option>
@@ -642,6 +650,7 @@ export function EventsPage() {
                 setTypeFilter(e.target.value);
                 setPage(1);
               }}
+              aria-label="Filter events by type"
             >
               <option value="all">All Event Types</option>
               <option value="club">Club Event</option>
@@ -658,28 +667,56 @@ export function EventsPage() {
         <ErrorBanner message={eventsQuery.error.message} onRetry={() => void eventsQuery.refetch()} />
       ) : eventsQuery.data && eventsQuery.data.events.length > 0 ? (
         <>
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="grid md:grid-cols-2 gap-5">
             {eventsQuery.data.events.map((ev) => (
-              <Panel key={ev.id} className="p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span>{ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club Event'}</span>
-                    <StatusText status={ev.status} />
-                  </div>
-                  <h2 className="text-base font-bold text-[#312E81]">{ev.title}</h2>
-                  <p className="text-xs text-slate-600 line-clamp-2">{ev.description}</p>
-                  <div className="text-xs text-slate-500 space-y-0.5 tabular-nums pt-1">
-                    <p>{formatISTDateTime(ev.startAt)} · {ev.venue.name}</p>
-                    <p>
-                      {ev.registeredCount}/{ev.capacity} registered
-                      {ev.waitlistCount > 0 ? ` · ${ev.waitlistCount} waitlisted` : ''}
-                      {' · '}
-                      <span className="capitalize">{ev.participationMode}</span>
+              <div
+                key={ev.id}
+                className={`group rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${getEventCardSurfaceClass(ev.status)}`}
+              >
+                <div>
+                  <EventCoverBanner
+                    posterMediaId={ev.posterMediaId}
+                    category={ev.category}
+                    title={ev.title}
+                    status={ev.status}
+                    startAt={ev.startAt}
+                    heightClass="h-44"
+                  />
+
+                  <div className="p-5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#4F46E5] tracking-wide">
+                        {ev.type === 'college' ? 'College Event' : ev.clubName ?? 'Club Event'}
+                      </span>
+                      <StatusText status={ev.status} />
+                    </div>
+                    <h2 className="text-base font-bold text-[#241F5D] leading-snug">{ev.title}</h2>
+                    <p className="text-xs text-[#52525B] line-clamp-2 leading-relaxed">
+                      {ev.description}
                     </p>
+                    <div className="text-xs text-[#71717A] space-y-1.5 tabular-nums pt-1">
+                      <p className="flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
+                        <span>{formatISTDateTime(ev.startAt)}</span>
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                        <span className="truncate">{ev.venue.name}</span>
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                        <span>
+                          {ev.registeredCount}/{ev.capacity} registered
+                          {ev.waitlistCount > 0 ? ` · ${ev.waitlistCount} waitlisted` : ''}
+                          {' · '}
+                          <span className="capitalize">{ev.participationMode}</span>
+                        </span>
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-[#FAF8F5]/70 border-t border-[#F1EFF6]">
                   <Button
                     size="sm"
                     variant="primary"
@@ -690,9 +727,10 @@ export function EventsPage() {
                     }}
                   >
                     Open Event Workspace
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </Button>
                 </div>
-              </Panel>
+              </div>
             ))}
           </div>
           <PaginationBar
@@ -704,6 +742,7 @@ export function EventsPage() {
         </>
       ) : (
         <EmptyState
+          icon={<Calendar className="w-5 h-5" />}
           title="No events found"
           description="Published events and proposals you have access to will appear here."
         />
@@ -729,16 +768,16 @@ export function EventsPage() {
         {activeEvent && (
           <div className="space-y-5">
             {/* Status & Workflow Bar */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
                   <StatusText status={activeEvent.status} />
-                  <span className="text-slate-500">·</span>
-                  <span className="text-slate-700">
-                    Venue: <strong>{activeEvent.venue.name}</strong>
+                  <span className="text-[#71717A]">·</span>
+                  <span className="text-[#27272A]">
+                    Venue: <strong className="font-semibold">{activeEvent.venue.name}</strong>
                   </span>
-                  <span className="text-slate-500">·</span>
-                  <span className="tabular-nums text-slate-700">
+                  <span className="text-[#71717A]">·</span>
+                  <span className="tabular-nums text-[#27272A]">
                     {activeEvent.registeredCount}/{activeEvent.capacity} seats
                   </span>
                 </div>
@@ -752,14 +791,14 @@ export function EventsPage() {
               </div>
 
               {activeEvent.reviewNote && (
-                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
                   Reviewer Note: {activeEvent.reviewNote}
                 </p>
               )}
 
               {/* Server-Enforced Transition Controls */}
               {(canManageSelected || isFacultyCoordForSelected || role === 'admin') && (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E7E5EC]">
                   {canManageSelected &&
                     (activeEvent.status === 'draft' ||
                       activeEvent.status === 'changes_requested') && (
@@ -854,7 +893,7 @@ export function EventsPage() {
 
                   {['pending_faculty', 'pending_admin'].includes(activeEvent.status) &&
                     activeEvent.createdBy === myUid && (
-                      <span className="text-xs text-slate-500 italic">
+                      <span className="text-xs text-[#71717A] italic">
                         You proposed this event; another authorized reviewer must approve it.
                       </span>
                     )}
@@ -903,12 +942,14 @@ export function EventsPage() {
             </div>
 
             {/* Inner Workspace Tabs */}
-            <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-fit">
+            <div className="flex flex-wrap gap-1 p-1 bg-[#F1EFF6] border border-[#E7E5EC] rounded-2xl w-full sm:w-fit">
               <button
                 type="button"
                 onClick={() => setDrawerTab('register')}
-                className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center ${
-                  drawerTab === 'register' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+                className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center transition-all ${
+                  drawerTab === 'register'
+                    ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                    : 'text-[#52525B] hover:text-[#241F5D]'
                 }`}
               >
                 Overview &amp; Registration
@@ -917,10 +958,10 @@ export function EventsPage() {
                 <button
                   type="button"
                   onClick={() => setDrawerTab('registrations')}
-                  className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center gap-1.5 ${
+                  className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
                     drawerTab === 'registrations'
-                      ? 'bg-white text-[#312E81] shadow-sm'
-                      : 'text-slate-600'
+                      ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                      : 'text-[#52525B] hover:text-[#241F5D]'
                   }`}
                 >
                   <Users className="w-4 h-4 shrink-0" />
@@ -930,8 +971,10 @@ export function EventsPage() {
               <button
                 type="button"
                 onClick={() => setDrawerTab('feedback')}
-                className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center gap-1.5 ${
-                  drawerTab === 'feedback' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+                className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
+                  drawerTab === 'feedback'
+                    ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                    : 'text-[#52525B] hover:text-[#241F5D]'
                 }`}
               >
                 <Star className="w-4 h-4 shrink-0" />
@@ -940,8 +983,10 @@ export function EventsPage() {
               <button
                 type="button"
                 onClick={() => setDrawerTab('gallery')}
-                className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-md cursor-pointer inline-flex items-center gap-1.5 ${
-                  drawerTab === 'gallery' ? 'bg-white text-[#312E81] shadow-sm' : 'text-slate-600'
+                className={`min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl cursor-pointer inline-flex items-center gap-1.5 transition-all ${
+                  drawerTab === 'gallery'
+                    ? 'bg-white text-[#241F5D] shadow-xs font-semibold'
+                    : 'text-[#52525B] hover:text-[#241F5D]'
                 }`}
               >
                 <Camera className="w-4 h-4 shrink-0" />
@@ -956,25 +1001,27 @@ export function EventsPage() {
                   <MediaImage
                     mediaId={activeEvent.posterMediaId}
                     alt={`${activeEvent.title} poster`}
-                    className="w-full max-h-60 object-cover rounded-lg border border-slate-200"
+                    className="w-full max-h-60 object-cover rounded-xl border border-[#E7E5EC]"
                   />
                 )}
-                <p className="text-sm text-slate-700 whitespace-pre-line">{activeEvent.description}</p>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs border-y border-slate-200 py-3">
+                <p className="text-sm text-[#52525B] whitespace-pre-line leading-relaxed">
+                  {activeEvent.description}
+                </p>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 text-xs border-y border-[#F1EFF6] py-3.5">
                   <div>
-                    <span className="text-slate-500">Registration Window</span>
-                    <p className="font-medium text-slate-900 tabular-nums mt-0.5">
+                    <span className="text-[#71717A]">Registration Window</span>
+                    <p className="font-medium text-[#18181B] tabular-nums mt-0.5">
                       {formatISTDateTime(activeEvent.registrationOpenAt)} to{' '}
                       {formatISTDateTime(activeEvent.registrationCloseAt)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Eligibility</span>
-                    <p className="font-medium text-slate-900 mt-0.5">{activeEvent.eligibility}</p>
+                    <span className="text-[#71717A]">Eligibility</span>
+                    <p className="font-medium text-[#18181B] mt-0.5">{activeEvent.eligibility}</p>
                   </div>
                   <div>
-                    <span className="text-[#64748B]">Format</span>
-                    <p className="font-medium text-[#0F172A] capitalize mt-0.5">
+                    <span className="text-[#71717A]">Format</span>
+                    <p className="font-medium text-[#18181B] capitalize mt-0.5">
                       {activeEvent.participationMode}
                       {activeEvent.participationMode === 'team'
                         ? ` (${activeEvent.minTeamSize}–${activeEvent.maxTeamSize} members)`
@@ -995,13 +1042,13 @@ export function EventsPage() {
                 </div>
 
                 {role === 'student' && (
-                  <div className="rounded-xl border border-slate-200 p-4 space-y-4 bg-white">
-                    <h3 className="text-sm font-bold text-[#312E81]">Event Registration</h3>
+                  <div className="rounded-2xl border border-[#E7E5EC] p-5 space-y-4 bg-white">
+                    <h3 className="text-sm font-bold text-[#241F5D]">Event Registration</h3>
                     {myRegistration && myRegistration.status !== 'cancelled' ? (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                           <div>
-                            <p className="font-semibold text-[#312E81]">
+                            <p className="font-semibold text-[#241F5D]">
                               Confirmation ID:{' '}
                               <span className="font-mono">{myRegistration.confirmationId}</span>
                             </p>
@@ -1023,21 +1070,21 @@ export function EventsPage() {
                       </div>
                     ) : activeEvent.status === 'published' ? (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E7E5EC]">
                           <div>
-                            <span className="text-slate-500">Student Name (Prefilled)</span>
-                            <p className="font-semibold text-slate-900">{me?.profile.name}</p>
+                            <span className="text-[#71717A]">Student Name (Prefilled)</span>
+                            <p className="font-semibold text-[#18181B] mt-0.5">{me?.profile.name}</p>
                           </div>
                           <div>
-                            <span className="text-slate-500">Student ID &amp; Dept</span>
-                            <p className="font-semibold text-slate-900 font-mono break-all">
+                            <span className="text-[#71717A]">Student ID &amp; Dept</span>
+                            <p className="font-semibold text-[#18181B] font-mono break-all mt-0.5">
                               {me?.profile.studentId || '—'} · {me?.profile.department || 'SSP'}
                             </p>
                           </div>
                         </div>
 
                         {activeEvent.participationMode === 'team' && (
-                          <div className="space-y-3 border border-slate-200 rounded-lg p-3">
+                          <div className="space-y-3 border border-[#E7E5EC] rounded-xl p-3.5 bg-[#FAF8F5]/60">
                             <div>
                               <FieldLabel required>Team Name</FieldLabel>
                               <Input
@@ -1047,7 +1094,7 @@ export function EventsPage() {
                               />
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-medium text-slate-700">
+                              <span className="text-xs font-medium text-[#27272A]">
                                 Additional Team Members (Leader + {teamMembers.length} ={' '}
                                 {1 + teamMembers.length}; allowed {activeEvent.minTeamSize}–
                                 {activeEvent.maxTeamSize})
@@ -1106,7 +1153,7 @@ export function EventsPage() {
                                       setTeamMembers(teamMembers.filter((_, i) => i !== idx))
                                     }
                                   >
-                                    <Trash2 className="w-4 h-4 text-red-600 shrink-0" />
+                                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
                                   </Button>
                                 </div>
                               </div>
@@ -1154,7 +1201,7 @@ export function EventsPage() {
                         </Button>
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#71717A]">
                         Registration is available when event status is Published.
                       </p>
                     )}
@@ -1167,8 +1214,9 @@ export function EventsPage() {
             {drawerTab === 'registrations' && canManageSelected && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-slate-600">
-                    Registered: {activeEvent.registeredCount} · Waitlisted: {activeEvent.waitlistCount}
+                  <span className="text-xs text-[#52525B] tabular-nums">
+                    Registered: <strong className="text-[#18181B]">{activeEvent.registeredCount}</strong> · Waitlisted:{' '}
+                    <strong className="text-[#18181B]">{activeEvent.waitlistCount}</strong>
                   </span>
                   <Button
                     size="sm"
@@ -1199,23 +1247,24 @@ export function EventsPage() {
                   <LoadingRows count={3} />
                 ) : regsQuery.data && regsQuery.data.registrations.length > 0 ? (
                   <>
-                    <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                    <div className="hidden md:block overflow-x-auto border border-[#E7E5EC] rounded-xl">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 border-b border-slate-200 uppercase tracking-wider text-[#64748B]">
+                        <thead className="bg-[#FAF8F5] border-b border-[#E7E5EC] uppercase tracking-wider text-[#71717A]">
                           <tr>
-                            <th className="py-2.5 px-3">Select</th>
-                            <th className="py-2.5 px-3">Student</th>
-                            <th className="py-2.5 px-3">Student ID</th>
-                            <th className="py-2.5 px-3">Confirmation</th>
-                            <th className="py-2.5 px-3">Status</th>
+                            <th className="py-2.5 px-3 font-semibold">Select</th>
+                            <th className="py-2.5 px-3 font-semibold">Student</th>
+                            <th className="py-2.5 px-3 font-semibold">Student ID</th>
+                            <th className="py-2.5 px-3 font-semibold">Confirmation</th>
+                            <th className="py-2.5 px-3 font-semibold">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#F1EFF6] bg-white">
                           {regsQuery.data.registrations.map((r) => (
-                            <tr key={r.id}>
+                            <tr key={r.id} className="hover:bg-[#FAF8FC] transition-colors">
                               <td className="py-2.5 px-3">
                                 <input
                                   type="checkbox"
+                                  className="w-4 h-4 rounded border-[#E2DFEB] text-[#4F46E5]"
                                   disabled={r.status !== 'registered'}
                                   checked={selectedCertUids.includes(r.uid)}
                                   onChange={(e) => {
@@ -1228,13 +1277,15 @@ export function EventsPage() {
                                 />
                               </td>
                               <td className="py-2.5 px-3">
-                                <p className="font-medium text-[#0F172A]">{r.student?.name ?? r.uid}</p>
+                                <p className="font-semibold text-[#18181B]">{r.student?.name ?? r.uid}</p>
                                 {r.teamName && (
-                                  <p className="text-[11px] text-[#64748B]">Team: {r.teamName}</p>
+                                  <p className="text-[11px] text-[#71717A]">Team: {r.teamName}</p>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 font-mono">{r.student?.studentId || '—'}</td>
-                              <td className="py-2.5 px-3 font-mono">{r.confirmationId}</td>
+                              <td className="py-2.5 px-3 font-mono text-[#27272A]">
+                                {r.student?.studentId || '—'}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[#27272A]">{r.confirmationId}</td>
                               <td className="py-2.5 px-3">
                                 <StatusText status={r.status} />
                               </td>
@@ -1244,14 +1295,14 @@ export function EventsPage() {
                       </table>
                     </div>
 
-                    <div className="md:hidden divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
+                    <div className="md:hidden divide-y divide-[#F1EFF6] border border-[#E7E5EC] rounded-xl bg-white">
                       {regsQuery.data.registrations.map((r) => (
                         <div key={r.id} className="p-3 text-xs space-y-2">
                           <div className="flex items-start justify-between gap-2">
                             <label className="min-h-[44px] inline-flex items-start gap-2.5 cursor-pointer min-w-0">
                               <input
                                 type="checkbox"
-                                className="mt-0.5 w-4 h-4 shrink-0"
+                                className="mt-0.5 w-4 h-4 shrink-0 rounded border-[#E2DFEB] text-[#4F46E5]"
                                 disabled={r.status !== 'registered'}
                                 checked={selectedCertUids.includes(r.uid)}
                                 onChange={(e) => {
@@ -1263,29 +1314,29 @@ export function EventsPage() {
                                 }}
                               />
                               <span className="min-w-0">
-                                <span className="font-semibold text-[#0F172A] block break-words">
+                                <span className="font-semibold text-[#18181B] block break-words">
                                   {r.student?.name ?? r.uid}
                                 </span>
-                                <span className="font-mono text-[#64748B] break-all">
+                                <span className="font-mono text-[#71717A] break-all">
                                   {r.student?.studentId || '—'} · {r.confirmationId}
                                 </span>
                               </span>
                             </label>
                             <StatusText status={r.status} />
                           </div>
-                          {r.teamName && <p className="text-[#64748B]">Team: {r.teamName}</p>}
+                          {r.teamName && <p className="text-[#71717A]">Team: {r.teamName}</p>}
                         </div>
                       ))}
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
                       <div className="flex items-center gap-2">
-                        <Award className="w-4 h-4 text-[#312E81] shrink-0" />
-                        <h4 className="text-xs font-bold text-[#312E81]">
+                        <Award className="w-4 h-4 text-[#4F46E5] shrink-0" />
+                        <h4 className="text-xs font-bold text-[#241F5D]">
                           Submit Verified Participation for Certificates
                         </h4>
                       </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                         <SelectInput
                           value={certType}
                           onChange={(e) => setCertType(e.target.value as CertificateType)}
@@ -1320,6 +1371,7 @@ export function EventsPage() {
                   </>
                 ) : (
                   <EmptyState
+                    icon={<Users className="w-5 h-5" />}
                     title="No registrations yet"
                     description="Students who register or join the waitlist will appear here."
                   />
@@ -1331,8 +1383,8 @@ export function EventsPage() {
             {drawerTab === 'feedback' && (
               <div className="space-y-4">
                 {activeEvent.status === 'completed' && role === 'student' && (
-                  <div className="rounded-lg border border-slate-200 p-4 space-y-3 bg-slate-50">
-                    <h4 className="text-xs font-bold text-[#312E81]">
+                  <div className="rounded-xl border border-[#E7E5EC] p-4 space-y-3 bg-[#FAF8F5]">
+                    <h4 className="text-xs font-bold text-[#241F5D]">
                       Submit Post-Event Rating (Verified Attendees Only)
                     </h4>
                     <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
@@ -1366,19 +1418,22 @@ export function EventsPage() {
                 {feedbackQuery.isLoading ? (
                   <LoadingRows count={2} />
                 ) : feedbackQuery.data && feedbackQuery.data.feedback.length > 0 ? (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  <div className="divide-y divide-[#F1EFF6] border border-[#E7E5EC] rounded-xl bg-white">
                     {feedbackQuery.data.feedback.map((fb) => (
-                      <div key={fb.id} className="p-3.5 space-y-1">
+                      <div key={fb.id} className="p-4 space-y-1">
                         <div className="flex items-center justify-between text-xs gap-2">
-                          <span className="font-semibold text-[#312E81]">{fb.authorName}</span>
-                          <span className="font-medium text-[#B88912] shrink-0">{fb.rating} / 5</span>
+                          <span className="font-semibold text-[#241F5D]">{fb.authorName}</span>
+                          <span className="font-semibold text-[#B45309] shrink-0 tabular-nums">
+                            {fb.rating} / 5
+                          </span>
                         </div>
-                        <p className="text-xs text-slate-600">{fb.comment}</p>
+                        <p className="text-xs text-[#52525B] leading-relaxed">{fb.comment}</p>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <EmptyState
+                    icon={<Star className="w-5 h-5" />}
                     title="No attendee feedback yet"
                     description="Feedback opens after an event is marked completed for checked-in attendees."
                   />
@@ -1390,8 +1445,8 @@ export function EventsPage() {
             {drawerTab === 'gallery' && (
               <div className="space-y-4">
                 {canManageSelected && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
-                    <h4 className="text-xs font-bold text-[#312E81]">
+                  <div className="rounded-xl border border-[#E7E5EC] bg-[#FAF8F5] p-4 space-y-3">
+                    <h4 className="text-xs font-bold text-[#241F5D]">
                       Upload Gallery Photo ({galleryNav.total}/10 used, auto-compressed WebP &lt;150 KB)
                     </h4>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -1418,7 +1473,7 @@ export function EventsPage() {
                 ) : galleryNav.total > 0 && galleryNav.current ? (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-600 tabular-nums">
+                      <span className="text-xs font-medium text-[#52525B] tabular-nums">
                         Photo {galleryIndex + 1} of {galleryNav.total}
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1457,14 +1512,14 @@ export function EventsPage() {
                         )}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
+                    <div className="rounded-xl border border-[#E7E5EC] overflow-hidden bg-[#FAF8F5]">
                       <MediaImage
                         mediaId={galleryNav.current.mediaId}
                         alt={galleryNav.current.caption || 'Event gallery'}
                         className="w-full max-h-80 object-contain mx-auto"
                       />
                       {galleryNav.current.caption && (
-                        <p className="px-4 py-2 text-xs text-slate-600 bg-white border-t border-slate-200">
+                        <p className="px-4 py-2.5 text-xs text-[#52525B] bg-white border-t border-[#E7E5EC]">
                           {galleryNav.current.caption}
                         </p>
                       )}
@@ -1472,6 +1527,7 @@ export function EventsPage() {
                   </div>
                 ) : (
                   <EmptyState
+                    icon={<Camera className="w-5 h-5" />}
                     title="No gallery photos yet"
                     description="Organizers can upload up to 10 compressed WebP photos per event."
                   />
@@ -1491,7 +1547,7 @@ export function EventsPage() {
         maxWidth="max-w-3xl"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Event Type</FieldLabel>
               <SelectInput
@@ -1550,7 +1606,7 @@ export function EventsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Start Date &amp; Time (IST)</FieldLabel>
               <Input
@@ -1581,7 +1637,7 @@ export function EventsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Capacity</FieldLabel>
               <Input
@@ -1627,7 +1683,7 @@ export function EventsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Eligibility</FieldLabel>
               <Input value={evEligibility} onChange={(e) => setEvEligibility(e.target.value)} />
@@ -1653,7 +1709,7 @@ export function EventsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             <div>
               <FieldLabel required>Venue Name</FieldLabel>
               <Input value={evVenueName} onChange={(e) => setEvVenueName(e.target.value)} />
@@ -1700,9 +1756,9 @@ export function EventsPage() {
           </div>
 
           {/* Custom Registration Questions with UndoStack */}
-          <div className="rounded-lg border border-slate-200 p-4 space-y-3 bg-slate-50">
+          <div className="rounded-xl border border-[#E7E5EC] p-4 space-y-3 bg-[#FAF8F5]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#312E81]">
+              <h4 className="text-xs font-bold text-[#241F5D]">
                 Custom Registration Questions ({customQuestions.length}/15)
               </h4>
               <div className="flex items-center gap-2">
@@ -1738,7 +1794,10 @@ export function EventsPage() {
             </div>
 
             {customQuestions.map((q, idx) => (
-              <div key={q.id} className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded border border-slate-200">
+              <div
+                key={q.id}
+                className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center bg-white p-3 rounded-xl border border-[#E7E5EC]"
+              >
                 <div className="lg:col-span-6">
                   <Input
                     value={q.label}
@@ -1773,10 +1832,10 @@ export function EventsPage() {
                   </SelectInput>
                 </div>
                 <div className="lg:col-span-2">
-                  <label className="min-h-[44px] inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <label className="min-h-[44px] inline-flex items-center gap-2 text-sm text-[#27272A] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="w-4 h-4 rounded border-slate-300 text-[#4F46E5]"
+                      className="w-4 h-4 rounded border-[#E2DFEB] text-[#4F46E5]"
                       checked={q.required}
                       onChange={(e) => {
                         const next = customQuestions.map((item, i) =>
@@ -1798,14 +1857,14 @@ export function EventsPage() {
                       updateQuestionsWithUndo(customQuestions.filter((_, i) => i !== idx))
                     }
                   >
-                    <Trash2 className="w-4 h-4 text-red-600 shrink-0" />
+                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
                   </Button>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2.5 pt-3 border-t border-[#F1EFF6]">
             <Button variant="outline" onClick={() => setFormOpen(false)}>
               Cancel
             </Button>

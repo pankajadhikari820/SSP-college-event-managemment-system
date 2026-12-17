@@ -9,11 +9,18 @@ export function SspLogo({ className = 'w-9 h-9' }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
+      <defs>
+        <linearGradient id="sspShieldGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#312E81" />
+          <stop offset="55%" stopColor="#4338CA" />
+          <stop offset="100%" stopColor="#5B21B6" />
+        </linearGradient>
+      </defs>
       <path
         d="M32 4L8 13.5V31C8 46.8 18.4 56.6 32 60C45.6 56.6 56 46.8 56 31V13.5L32 4Z"
-        fill="#312E81"
+        fill="url(#sspShieldGrad)"
         stroke="#D4A017"
-        strokeWidth="2.5"
+        strokeWidth="2.2"
       />
       <path d="M32 14L17 20.5L32 27L47 20.5L32 14Z" fill="#FFFFFF" />
       <path

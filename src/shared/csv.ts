@@ -204,7 +204,9 @@ export function previewStudentCsv(
       errors.push('Department is required');
     }
 
-    if ((hasPasswordColumn || options.requirePassword) && password.length < 6) {
+    if (options.requirePassword && password.length < 6) {
+      errors.push('Password must be at least 6 characters');
+    } else if (!options.requirePassword && password.length > 0 && password.length < 6) {
       errors.push('Password must be at least 6 characters');
     }
 

@@ -107,7 +107,7 @@ export function ActivityProfilePage() {
               setSubmittedStudentId(studentIdInput.trim());
               setSubmittedSearch(searchInput.trim());
             }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-3 pb-4 border-b border-slate-200"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-3 pb-4 border-b border-[#F1EFF6]"
           >
             <div className="lg:col-span-4">
               <FieldLabel>Exact Student ID (Binary Search)</FieldLabel>
@@ -177,11 +177,11 @@ export function ActivityProfilePage() {
             </SelectInput>
           </div>
           <div>
-            <FieldLabel>From Date (BST)</FieldLabel>
+            <FieldLabel>From Date (IST)</FieldLabel>
             <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
           </div>
           <div>
-            <FieldLabel>To Date (BST)</FieldLabel>
+            <FieldLabel>To Date (IST)</FieldLabel>
             <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
           </div>
         </div>
@@ -197,11 +197,13 @@ export function ActivityProfilePage() {
       ) : data ? (
         <div className="space-y-6">
           {/* Student Header */}
-          <Panel className="p-5 flex flex-wrap items-center justify-between gap-4">
+          <Panel className="p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-white via-[#FAF8FF] to-[#EEF2FF]/60">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-[#312E81] break-words">{data.student.name}</h2>
-              <p className="text-xs text-[#64748B] mt-0.5 break-all">
-                <span className="font-mono text-[#0F172A]">{data.student.studentId || 'No Student ID'}</span>
+              <h2 className="text-xl font-bold text-[#241F5D] break-words">{data.student.name}</h2>
+              <p className="text-xs text-[#71717A] mt-1 break-all">
+                <span className="font-mono font-semibold text-[#18181B]">
+                  {data.student.studentId || 'No Student ID'}
+                </span>
                 {' · '}
                 {data.student.email}
                 {data.student.department ? ` · ${data.student.department}` : ''}
@@ -216,56 +218,60 @@ export function ActivityProfilePage() {
             <StatCard
               label="Verified Event Participation"
               value={data.summary.verifiedParticipationCount}
-              icon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
+              icon={<CheckCircle2 className="w-5 h-5 shrink-0" />}
+              tone="emerald"
             />
             <StatCard
               label="Practice Attendance %"
               value={`${data.summary.practiceAttendancePercentage}%`}
-              icon={<QrCode className="w-4 h-4 shrink-0" />}
+              icon={<QrCode className="w-5 h-5 shrink-0" />}
+              tone="indigo"
             />
             <StatCard
               label="Volunteering Records"
               value={data.summary.volunteeringCount}
-              icon={<HandHeart className="w-4 h-4 shrink-0" />}
+              icon={<HandHeart className="w-5 h-5 shrink-0" />}
+              tone="violet"
             />
             <StatCard
               label="Issued Certificates"
               value={data.summary.issuedCertificatesCount}
-              icon={<Award className="w-4 h-4 shrink-0" />}
+              icon={<Award className="w-5 h-5 shrink-0" />}
+              tone="amber"
             />
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6">
             {/* Memberships */}
-            <Panel className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#312E81]">Club Memberships</h3>
+            <Panel className="p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-[#241F5D]">Club Memberships</h3>
               {data.memberships.length > 0 ? (
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-[#F1EFF6] text-xs">
                   {data.memberships.map((m) => (
                     <div key={m.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#0F172A]">{m.clubName ?? m.clubId}</p>
-                        <p className="text-[#64748B]">{m.positionTitle || 'Member'}</p>
+                        <p className="font-semibold text-[#18181B]">{m.clubName ?? m.clubId}</p>
+                        <p className="text-[#71717A]">{m.positionTitle || 'Member'}</p>
                       </div>
                       <StatusText status={m.status} />
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">No club memberships match these filters.</p>
+                <p className="text-xs text-[#71717A]">No club memberships match these filters.</p>
               )}
             </Panel>
 
             {/* Position History */}
-            <Panel className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#312E81]">Officer Position History</h3>
+            <Panel className="p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-[#241F5D]">Officer Position History</h3>
               {data.positionHistory.length > 0 ? (
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-[#F1EFF6] text-xs">
                   {data.positionHistory.map((p) => (
                     <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#0F172A]">{p.positionTitle}</p>
-                        <p className="text-[#64748B] tabular-nums">
+                        <p className="font-semibold text-[#18181B]">{p.positionTitle}</p>
+                        <p className="text-[#71717A] tabular-nums">
                           {formatISTDateTime(p.startedAt)}
                           {p.endedAt ? ` to ${formatISTDateTime(p.endedAt)}` : ' (Current)'}
                         </p>
@@ -275,26 +281,26 @@ export function ActivityProfilePage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">No officer positions recorded.</p>
+                <p className="text-xs text-[#71717A]">No officer positions recorded.</p>
               )}
             </Panel>
           </div>
 
           {/* Registrations & Attendance */}
           <div className="grid lg:grid-cols-2 gap-6">
-            <Panel className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#312E81]">
+            <Panel className="p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-[#241F5D]">
                 Event Registrations ({data.registrations.length})
               </h3>
               {data.registrations.length > 0 ? (
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-[#F1EFF6] text-xs">
                   {data.registrations.map((r) => (
                     <div key={r.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#0F172A] break-words">
+                        <p className="font-semibold text-[#18181B] break-words">
                           {r.eventTitle ?? r.eventId}
                         </p>
-                        <p className="text-[#64748B] font-mono break-all">
+                        <p className="text-[#71717A] font-mono break-all">
                           {r.confirmationId} · {formatISTDateTime(r.createdAt)}
                         </p>
                       </div>
@@ -303,48 +309,48 @@ export function ActivityProfilePage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">No event registrations in this date range.</p>
+                <p className="text-xs text-[#71717A]">No event registrations in this date range.</p>
               )}
             </Panel>
 
-            <Panel className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#312E81]">
+            <Panel className="p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-[#241F5D]">
                 Verified Attendance Records ({data.attendance.length})
               </h3>
               {data.attendance.length > 0 ? (
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-[#F1EFF6] text-xs">
                   {data.attendance.map((a) => (
                     <div key={a.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#0F172A]">{a.targetTitle}</p>
-                        <p className="text-[#64748B] tabular-nums">
+                        <p className="font-semibold text-[#18181B]">{a.targetTitle}</p>
+                        <p className="text-[#71717A] tabular-nums">
                           {a.type} · {formatISTDateTime(a.checkedInAt)}
                         </p>
                       </div>
-                      <span className="text-[#64748B] capitalize">{a.method.replace('_', ' ')}</span>
+                      <span className="text-[#71717A] capitalize">{a.method.replace('_', ' ')}</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">No attendance check-ins in this range.</p>
+                <p className="text-xs text-[#71717A]">No attendance check-ins in this range.</p>
               )}
             </Panel>
           </div>
 
           {/* Certificates */}
-          <Panel className="p-5 space-y-3">
-            <h3 className="text-sm font-bold text-[#312E81]">
+          <Panel className="p-5 sm:p-6 space-y-3">
+            <h3 className="text-sm font-bold text-[#241F5D]">
               Certificates ({data.certificates.length})
             </h3>
             {data.certificates.length > 0 ? (
-              <div className="divide-y divide-slate-100 text-xs">
+              <div className="divide-y divide-[#F1EFF6] text-xs">
                 {data.certificates.map((c) => (
                   <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#312E81] break-words">
+                      <p className="font-semibold text-[#241F5D] break-words">
                         {c.eventTitle} ({c.type === 'custom' && c.customTitle ? c.customTitle : c.type})
                       </p>
-                      <p className="text-[#64748B] font-mono break-all">
+                      <p className="text-[#71717A] font-mono break-all">
                         {c.certificateNumber}
                         {c.issuedAt ? ` · Issued ${formatISTDateTime(c.issuedAt)}` : ''}
                       </p>

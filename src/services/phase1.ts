@@ -1,6 +1,6 @@
-import { sendPasswordResetEmail } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -12,9 +12,9 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentReference,
 } from 'firebase/firestore';
 import {
-  auth,
   db,
   handleFirestoreError,
   normalizeTimestamps,
@@ -23,6 +23,7 @@ import {
 } from '../lib/firebase';
 import { CustomHashMap } from '../dsa/HashMap';
 import { CustomHashSet } from '../dsa/HashSet';
+import { FIFOQueue } from '../dsa/Queue';
 import {
   assignCoordinatorSchema,
   assignPositionSchema,
@@ -43,6 +44,11 @@ import type {
   ClubMembership,
   ClubPosition,
   ClubWorkspaceSummary,
+  DeletedUserRecord,
+  DeleteUserResult,
+  DeleteUserStepFailure,
+  EventRecord,
+  EventRegistration,
   FacultyAssignment,
   PositionAssignment,
   UserProfile,
@@ -72,6 +78,37 @@ function decodeBase64ToBytes(base64: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+function extractStepErrorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    const msg = err.message;
+    if (msg.startsWith('{') && msg.includes('"error"')) {
+      try {
+        const parsed = JSON.parse(msg) as { error?: string };
+        if (parsed.error) return parsed.error;
+      } catch {
+        // ignore JSON parse failure
+      }
+    }
+    return msg;
+  }
+  return 'Unknown Firestore error';
+}
+
+async function deleteDocRefsInBatches(refs: DocumentReference[]): Promise<void> {
+  if (refs.length === 0) return;
+  if (refs.length === 1) {
+    await deleteDoc(refs[0]);
+    return;
+  }
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 400)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
 }
 
 export async function handlePhase1PublicRoutes(
@@ -166,6 +203,14 @@ export async function handlePhase1Routes(
 ): Promise<unknown | null> {
   // GET /api/me
   if (method === 'GET' && segments.length === 1 && segments[0] === 'me') {
+    if (actor.profile.mustChangePassword) {
+      return {
+        profile: actor.profile,
+        workspaces: [],
+        unreadNotifications: 0,
+      };
+    }
+
     const [memberSnap, notifSnap] = await Promise.all([
       getDocs(
         query(
@@ -220,6 +265,30 @@ export async function handlePhase1Routes(
       workspaces,
       unreadNotifications: notifSnap.size,
     };
+  }
+
+  // POST /api/auth/complete-password-change
+  if (
+    method === 'POST' &&
+    segments.length === 2 &&
+    segments[0] === 'auth' &&
+    segments[1] === 'complete-password-change'
+  ) {
+    if (!actor.profile.mustChangePassword) {
+      return { ok: true, alreadyCompleted: true };
+    }
+    try {
+      await updateDoc(doc(db, 'users', actor.uid), {
+        mustChangePassword: false,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${actor.uid}`);
+    }
+    await writeAuditLog(actor.uid, 'complete_first_login_password_change', 'user', actor.uid, {
+      email: actor.profile.email,
+    });
+    return { ok: true };
   }
 
   // POST /api/media
@@ -377,17 +446,19 @@ export async function handlePhase1Routes(
         }
       }
 
-      const existingEmail = await getDocs(
-        query(collection(db, 'users'), where('email', '==', emailLower), limit(1)),
-      );
+      const [existingEmail, deletedEmailSnap] = await Promise.all([
+        getDocs(query(collection(db, 'users'), where('email', '==', emailLower), limit(1))),
+        getDocs(query(collection(db, 'deletedUsers'), where('email', '==', emailLower), limit(1))),
+      ]);
       if (!existingEmail.empty) {
         throw new ServiceError(`An account with email ${emailLower} already exists.`, 409);
       }
 
-      const { uid, resetEmailSent } = await provisionAuthAccountViaSecondaryApp(
-        emailLower,
-        data.name,
-      );
+      const deletedDoc = deletedEmailSnap.empty ? null : deletedEmailSnap.docs[0];
+      const restoredFromDeleted = Boolean(deletedDoc);
+      const uid = deletedDoc
+        ? deletedDoc.id
+        : (await provisionAuthAccountViaSecondaryApp(emailLower, data.name)).uid;
 
       const nowIso = new Date().toISOString();
       const profile: UserProfile = {
@@ -400,6 +471,7 @@ export async function handlePhase1Routes(
         semester: data.role === 'student' ? (data.semester ?? null) : null,
         phone: data.phone || null,
         disabled: false,
+        mustChangePassword: restoredFromDeleted ? false : true,
         createdAt: nowIso,
         updatedAt: nowIso,
         createdBy: actor.uid,
@@ -412,22 +484,33 @@ export async function handlePhase1Routes(
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'directoryProfiles', uid), toDirectoryProjection(profile));
+      if (deletedDoc) {
+        batch.delete(deletedDoc.ref);
+      }
       try {
         await batch.commit();
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
       }
 
-      await writeAuditLog(actor.uid, 'create_user', 'user', uid, {
-        role: data.role,
-        email: profile.email,
-        provisioningMethod: 'secondary_firebase_app',
-      });
+      await writeAuditLog(
+        actor.uid,
+        restoredFromDeleted ? 'restore_deleted_user' : 'create_user',
+        'user',
+        uid,
+        {
+          role: data.role,
+          email: profile.email,
+          restoredFromDeleted,
+          provisioningMethod: restoredFromDeleted
+            ? 'restored_uid_from_deletedUsers'
+            : 'secondary_firebase_app_default_password',
+        },
+      );
 
       return {
         user: profile,
-        resetLink: null,
-        resetEmailSent,
+        restoredFromDeleted,
       };
     }
 
@@ -511,7 +594,7 @@ export async function handlePhase1Routes(
       const seenEmails = new CustomHashSet(Math.max(16, inputRows.length * 2));
       const seenStudentIds = new CustomHashSet(Math.max(16, inputRows.length * 2));
 
-      const created: Array<{ row: number; uid: string; email: string; studentId: string; resetEmailSent: boolean }> = [];
+      const created: Array<{ row: number; uid: string; email: string; studentId: string }> = [];
       const repaired: Array<{ row: number; uid: string; email: string; studentId: string; reason: string }> = [];
       const skippedDuplicates: Array<{ row: number; email?: string; studentId?: string; reason: string }> = [];
       const errors: Array<{ row: number; email?: string; studentId?: string; reason: string }> = [];
@@ -560,9 +643,10 @@ export async function handlePhase1Routes(
           continue;
         }
 
-        const [existingEmail, existingSid] = await Promise.all([
+        const [existingEmail, existingSid, deletedEmailSnap] = await Promise.all([
           getDocs(query(collection(db, 'users'), where('email', '==', emailLower), limit(1))),
           getDocs(query(collection(db, 'users'), where('studentId', '==', studentIdNorm), limit(1))),
+          getDocs(query(collection(db, 'deletedUsers'), where('email', '==', emailLower), limit(1))),
         ]);
 
         if (!existingEmail.empty) {
@@ -581,6 +665,10 @@ export async function handlePhase1Routes(
               semester: rowData.semester ?? null,
               phone: rowData.phone || null,
               disabled: false,
+              mustChangePassword:
+                typeof existingRaw.mustChangePassword === 'boolean'
+                  ? existingRaw.mustChangePassword
+                  : false,
               createdAt: nowIso,
               updatedAt: nowIso,
               createdBy: actor.uid,
@@ -621,13 +709,59 @@ export async function handlePhase1Routes(
           continue;
         }
 
+        if (!deletedEmailSnap.empty) {
+          try {
+            const deletedDoc = deletedEmailSnap.docs[0];
+            const uid = deletedDoc.id;
+            const nowIso = new Date().toISOString();
+            const restoredProfile: UserProfile = {
+              uid,
+              email: emailLower,
+              name: rowData.name,
+              role: 'student',
+              studentId: studentIdNorm,
+              department: rowData.department || null,
+              semester: rowData.semester ?? null,
+              phone: rowData.phone || null,
+              disabled: false,
+              mustChangePassword: false,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              createdBy: actor.uid,
+            };
+            const batch = writeBatch(db);
+            batch.set(doc(db, 'users', uid), {
+              ...restoredProfile,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            batch.set(doc(db, 'directoryProfiles', uid), toDirectoryProjection(restoredProfile));
+            batch.delete(deletedDoc.ref);
+            await batch.commit();
+            repaired.push({
+              row: item.rowNumber,
+              uid,
+              email: emailLower,
+              studentId: studentIdNorm,
+              reason: 'Recreated profile with same UID from deletedUsers; the old password still applies.',
+            });
+          } catch (err) {
+            errors.push({
+              row: item.rowNumber,
+              email: emailLower,
+              studentId: studentIdNorm,
+              reason: err instanceof Error ? err.message : 'Failed to restore deleted user',
+            });
+          }
+          continue;
+        }
+
         try {
-          const { uid, resetEmailSent, alreadyExistedInAuth } =
-            await provisionAuthAccountViaSecondaryApp(
-              emailLower,
-              rowData.name,
-              rowData.password,
-            );
+          const { uid, alreadyExistedInAuth } = await provisionAuthAccountViaSecondaryApp(
+            emailLower,
+            rowData.name,
+            rowData.password,
+          );
           const nowIso = new Date().toISOString();
           const profile: UserProfile = {
             uid,
@@ -639,6 +773,7 @@ export async function handlePhase1Routes(
             semester: rowData.semester ?? null,
             phone: rowData.phone || null,
             disabled: false,
+            mustChangePassword: true,
             createdAt: nowIso,
             updatedAt: nowIso,
             createdBy: actor.uid,
@@ -666,7 +801,6 @@ export async function handlePhase1Routes(
               uid,
               email: emailLower,
               studentId: studentIdNorm,
-              resetEmailSent,
             });
           }
         } catch (err) {
@@ -745,22 +879,371 @@ export async function handlePhase1Routes(
       return { user: merged };
     }
 
-    if (method === 'POST' && segments.length === 3 && segments[2] === 'reset-password') {
+    if (method === 'DELETE' && segments.length === 2) {
       const uidCheck = safeIdSchema.safeParse(segments[1]);
       if (!uidCheck.success) throw new ServiceError('Invalid user ID', 400);
-      const snap = await getDoc(doc(db, 'users', uidCheck.data));
-      if (!snap.exists()) throw new ServiceError('User not found', 404);
-      const user = normalizeTimestamps(snap.data() as UserProfile);
-      await sendPasswordResetEmail(auth, user.email);
-      await writeAuditLog(actor.uid, 'send_password_reset_email', 'user', user.uid, {
-        email: user.email,
-      });
-      return {
-        email: user.email,
-        emailSent: true,
-        resetLink: null,
-        message: `Password reset email dispatched to ${user.email} via Firebase Authentication.`,
+      const targetUid = uidCheck.data;
+
+      if (targetUid === actor.uid) {
+        throw new ServiceError('You cannot delete your own admin account.', 403);
+      }
+
+      const [userSnap, deletedSnap] = await Promise.all([
+        getDoc(doc(db, 'users', targetUid)),
+        getDoc(doc(db, 'deletedUsers', targetUid)),
+      ]);
+
+      let targetInfo: {
+        uid: string;
+        email: string;
+        name: string;
+        role: 'student' | 'teacher';
+        studentId?: string | null;
       };
+
+      if (userSnap.exists()) {
+        const profile = normalizeTimestamps(userSnap.data() as UserProfile);
+        if (profile.role === 'admin') {
+          throw new ServiceError('Admin accounts cannot be deleted.', 403);
+        }
+        targetInfo = {
+          uid: profile.uid,
+          email: profile.email.toLowerCase(),
+          name: profile.name,
+          role: profile.role,
+          studentId: profile.studentId ?? null,
+        };
+      } else if (deletedSnap.exists()) {
+        const d = deletedSnap.data() as DeletedUserRecord;
+        targetInfo = {
+          uid: d.uid,
+          email: d.email.toLowerCase(),
+          name: d.name,
+          role: d.role,
+          studentId: d.studentId ?? null,
+        };
+      } else {
+        throw new ServiceError('User not found', 404);
+      }
+
+      const completedSteps: string[] = [];
+      const failedSteps: DeleteUserStepFailure[] = [];
+      const counts = {
+        memberships: 0,
+        positionAssignments: 0,
+        facultyAssignments: 0,
+        registrations: 0,
+        waitlistPromoted: 0,
+        notifications: 0,
+      };
+
+      // Step 1: Club memberships + decrement approved memberCount + clear president if applicable
+      try {
+        const memSnap = await getDocs(
+          query(collection(db, 'memberships'), where('uid', '==', targetUid), limit(300)),
+        );
+        for (const mDoc of memSnap.docs) {
+          const m = mDoc.data() as ClubMembership;
+          const clubRef = doc(db, 'clubs', m.clubId);
+          await runTransaction(db, async (tx) => {
+            const [freshMem, freshClub] = await Promise.all([tx.get(mDoc.ref), tx.get(clubRef)]);
+            if (!freshMem.exists()) return;
+            const freshMemData = freshMem.data() as ClubMembership;
+            if (freshClub.exists()) {
+              const c = freshClub.data() as Club;
+              const nextMemberCount =
+                freshMemData.status === 'approved'
+                  ? Math.max(0, (c.memberCount ?? 0) - 1)
+                  : c.memberCount;
+              const clubUpdates: Record<string, unknown> = {};
+              if (nextMemberCount !== c.memberCount) {
+                clubUpdates.memberCount = nextMemberCount;
+              }
+              if (c.presidentUid === targetUid) {
+                clubUpdates.presidentUid = null;
+                clubUpdates.presidentName = null;
+              }
+              if (Object.keys(clubUpdates).length > 0) {
+                clubUpdates.updatedAt = serverTimestamp();
+                tx.update(clubRef, clubUpdates);
+              }
+            }
+            tx.delete(mDoc.ref);
+          });
+          counts.memberships += 1;
+        }
+        completedSteps.push('memberships');
+      } catch (err) {
+        failedSteps.push({
+          step: 'memberships',
+          label: 'Club memberships',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      // Step 2: Club officer position assignments
+      try {
+        const posAssignSnap = await getDocs(
+          query(collection(db, 'positionAssignments'), where('uid', '==', targetUid), limit(500)),
+        );
+        await deleteDocRefsInBatches(posAssignSnap.docs.map((d) => d.ref));
+        counts.positionAssignments = posAssignSnap.size;
+        completedSteps.push('positionAssignments');
+      } catch (err) {
+        failedSteps.push({
+          step: 'positionAssignments',
+          label: 'Officer position assignments',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      // Step 3: Faculty coordinator assignments + clear club facultyCoordinator fields
+      try {
+        const [coordClubsSnap, faSnap] = await Promise.all([
+          getDocs(query(collection(db, 'clubs'), where('facultyCoordinatorUid', '==', targetUid), limit(200))),
+          getDocs(query(collection(db, 'facultyAssignments'), where('uid', '==', targetUid), limit(500))),
+        ]);
+        for (let i = 0; i < coordClubsSnap.docs.length; i += 400) {
+          const batch = writeBatch(db);
+          for (const clubDoc of coordClubsSnap.docs.slice(i, i + 400)) {
+            batch.update(clubDoc.ref, {
+              facultyCoordinatorUid: null,
+              facultyCoordinatorName: null,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+        }
+        await deleteDocRefsInBatches(faSnap.docs.map((d) => d.ref));
+        counts.facultyAssignments = faSnap.size;
+        completedSteps.push('facultyAssignments');
+      } catch (err) {
+        failedSteps.push({
+          step: 'facultyAssignments',
+          label: 'Faculty coordinator assignments',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      // Step 4: Event registrations + free seats & promote FIFO waitlist peer (keep certificates & attendance)
+      const promotedNotifications: Array<{ uid: string; eventId: string; eventTitle: string }> = [];
+      try {
+        const [regSnap, waitSnap] = await Promise.all([
+          getDocs(query(collection(db, 'registrations'), where('uid', '==', targetUid), limit(500))),
+          getDocs(query(collection(db, 'eventWaitlist'), where('uid', '==', targetUid), limit(500))),
+        ]);
+
+        for (const rDoc of regSnap.docs) {
+          const reg = normalizeTimestamps(rDoc.data() as EventRegistration);
+          const eventRef = doc(db, 'events', reg.eventId);
+          const userWaitRef = doc(db, 'eventWaitlist', rDoc.id);
+
+          let candidate: { id: string; eventId: string; uid: string; createdAt: string } | undefined;
+          if (reg.status === 'registered') {
+            const eventWaitingSnap = await getDocs(
+              query(
+                collection(db, 'eventWaitlist'),
+                where('eventId', '==', reg.eventId),
+                where('status', '==', 'waiting'),
+                limit(200),
+              ),
+            );
+            const sortedWaiting = eventWaitingSnap.docs
+              .map((d) =>
+                normalizeTimestamps(d.data() as { id: string; eventId: string; uid: string; createdAt: string }),
+              )
+              .filter((w) => w.uid !== targetUid)
+              .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            const queue = new FIFOQueue<{ id: string; eventId: string; uid: string; createdAt: string }>();
+            for (const w of sortedWaiting) queue.enqueue(w);
+            candidate = queue.dequeue();
+          }
+
+          const promoInfo = await runTransaction(db, async (tx) => {
+            const reads: Array<Promise<unknown>> = [
+              tx.get(rDoc.ref),
+              tx.get(eventRef),
+              tx.get(userWaitRef),
+            ];
+            const candRegRef = candidate ? doc(db, 'registrations', candidate.id) : null;
+            const candWaitRef = candidate ? doc(db, 'eventWaitlist', candidate.id) : null;
+            if (candRegRef && candWaitRef) {
+              reads.push(tx.get(candRegRef), tx.get(candWaitRef));
+            }
+            const results = await Promise.all(reads);
+            const freshReg = results[0] as Awaited<ReturnType<typeof getDoc>>;
+            const freshEv = results[1] as Awaited<ReturnType<typeof getDoc>>;
+            const freshUserWait = results[2] as Awaited<ReturnType<typeof getDoc>>;
+            const candRegSnap = candRegRef ? (results[3] as Awaited<ReturnType<typeof getDoc>>) : null;
+            const candWaitSnap = candWaitRef ? (results[4] as Awaited<ReturnType<typeof getDoc>>) : null;
+
+            if (!freshReg.exists()) return null;
+            const currentReg = freshReg.data() as EventRegistration;
+            tx.delete(rDoc.ref);
+            if (freshUserWait.exists()) {
+              tx.delete(userWaitRef);
+            }
+
+            if (!freshEv.exists()) return null;
+            const ev = freshEv.data() as EventRecord;
+            let nextRegCount = ev.registeredCount ?? 0;
+            let nextWaitCount = ev.waitlistCount ?? 0;
+            let promoted: { uid: string; eventId: string; eventTitle: string } | null = null;
+
+            if (currentReg.status === 'registered') {
+              if (
+                candidate &&
+                candRegRef &&
+                candWaitRef &&
+                candRegSnap?.exists() &&
+                candWaitSnap?.exists() &&
+                (candRegSnap.data() as EventRegistration).status === 'waitlisted' &&
+                (candWaitSnap.data() as { status: string }).status === 'waiting'
+              ) {
+                tx.update(candRegRef, {
+                  status: 'registered',
+                  waitlistPosition: null,
+                  updatedAt: serverTimestamp(),
+                });
+                tx.update(candWaitRef, {
+                  status: 'promoted',
+                  updatedAt: serverTimestamp(),
+                });
+                nextWaitCount = Math.max(0, nextWaitCount - 1);
+                promoted = { uid: candidate.uid, eventId: reg.eventId, eventTitle: ev.title };
+              } else {
+                nextRegCount = Math.max(0, nextRegCount - 1);
+              }
+            } else if (currentReg.status === 'waitlisted') {
+              nextWaitCount = Math.max(0, nextWaitCount - 1);
+            }
+
+            if (nextRegCount !== ev.registeredCount || nextWaitCount !== ev.waitlistCount) {
+              tx.update(eventRef, {
+                registeredCount: nextRegCount,
+                waitlistCount: nextWaitCount,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            return promoted;
+          });
+
+          counts.registrations += 1;
+          if (promoInfo) {
+            counts.waitlistPromoted += 1;
+            promotedNotifications.push(promoInfo);
+          }
+        }
+
+        const processedWaitIds = new Set(regSnap.docs.map((d) => d.id));
+        const leftoverWaitRefs = waitSnap.docs
+          .filter((d) => !processedWaitIds.has(d.id))
+          .map((d) => d.ref);
+        await deleteDocRefsInBatches(leftoverWaitRefs);
+        completedSteps.push('registrations');
+      } catch (err) {
+        failedSteps.push({
+          step: 'registrations',
+          label: 'Event registrations & waitlist',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      for (const p of promotedNotifications) {
+        await createNotification(
+          actor.uid,
+          p.uid,
+          'Promoted from Waitlist',
+          `A seat opened up! Your registration for "${p.eventTitle}" is now confirmed.`,
+          `/events/${p.eventId}`,
+        ).catch(() => undefined);
+      }
+
+      // Step 5: Notifications
+      try {
+        const notifSnap = await getDocs(
+          query(collection(db, 'notifications'), where('uid', '==', targetUid), limit(500)),
+        );
+        await deleteDocRefsInBatches(notifSnap.docs.map((d) => d.ref));
+        counts.notifications = notifSnap.size;
+        completedSteps.push('notifications');
+      } catch (err) {
+        failedSteps.push({
+          step: 'notifications',
+          label: 'User notifications',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      // Step 6: Atomically delete users/{uid} + directoryProfiles/{uid} and save deletedUsers/{uid}
+      try {
+        const [dirSnap, freshUserSnap] = await Promise.all([
+          getDoc(doc(db, 'directoryProfiles', targetUid)),
+          getDoc(doc(db, 'users', targetUid)),
+        ]);
+        const batch = writeBatch(db);
+        if (dirSnap.exists()) {
+          batch.delete(dirSnap.ref);
+        }
+        if (freshUserSnap.exists()) {
+          batch.delete(freshUserSnap.ref);
+        }
+        batch.set(doc(db, 'deletedUsers', targetUid), {
+          uid: targetInfo.uid,
+          email: targetInfo.email,
+          name: targetInfo.name,
+          role: targetInfo.role,
+          studentId: targetInfo.studentId ?? null,
+          deletedAt: serverTimestamp(),
+          deletedBy: actor.uid,
+        });
+        await batch.commit();
+        completedSteps.push('profiles');
+      } catch (err) {
+        failedSteps.push({
+          step: 'profiles',
+          label: 'User profile & directory profile (users / directoryProfiles)',
+          reason: extractStepErrorMessage(err),
+        });
+      }
+
+      const consoleGuidance = `Data deleted. To remove the login account, delete ${targetInfo.email} in Firebase Console > Authentication > Users.`;
+      const result: DeleteUserResult = {
+        deleted: failedSteps.length === 0,
+        uid: targetInfo.uid,
+        email: targetInfo.email,
+        name: targetInfo.name,
+        completedSteps,
+        failedSteps,
+        counts,
+        consoleGuidance,
+      };
+
+      await writeAuditLog(
+        actor.uid,
+        failedSteps.length === 0 ? 'delete_user' : 'delete_user_partial',
+        'user',
+        targetUid,
+        {
+          email: targetInfo.email,
+          name: targetInfo.name,
+          role: targetInfo.role,
+          studentId: targetInfo.studentId ?? null,
+          counts,
+          failedSteps: failedSteps.map((f) => f.step),
+        },
+      ).catch(() => undefined);
+
+      if (failedSteps.length > 0) {
+        throw new ServiceError(
+          'Some user records could not be deleted. Review what was not deleted and retry.',
+          500,
+          'PARTIAL_DELETE_FAILURE',
+          result,
+        );
+      }
+
+      return result;
     }
   }
 
